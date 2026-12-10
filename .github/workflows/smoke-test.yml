@@ -1,0 +1,86 @@
+name: Smoke Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run checks and send Telegram report
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          python3 - << 'EOF'
+          import json, os, subprocess, urllib.error, urllib.parse, urllib.request
+
+          def req(url, data=None, headers=None):
+              r = urllib.request.Request(url, data=data, headers=headers or {})
+              try:
+                  with urllib.request.urlopen(r, timeout=20) as resp:
+                      return resp.status, resp.read().decode("utf-8", errors="replace")
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode("utf-8", errors="replace")
+              except Exception as e:
+                  return 0, str(e)
+
+          lines = ["Frozen Logbook — Дымовой тест"]
+
+          # 1. FFmpeg
+          ff = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True)
+          lines.append("✅ FFmpeg: OK" if ff.returncode == 0 else "❌ FFmpeg: не найден")
+
+          # 2. Gemini API (AI Studio или Vertex Express)
+          g_key = os.environ.get("GEMINI_API_KEY", "").strip()
+          code, body = req(f"https://generativelanguage.googleapis.com/v1beta/models?key={urllib.parse.quote(g_key)}")
+          if code == 200:
+              lines.append("✅ Gemini API (AI Studio): OK")
+          else:
+              payload = json.dumps({"contents": [{"role": "user", "parts": [{"text": "OK"}]}]}).encode()
+              v_url = f"https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(g_key)}"
+              v_code, v_body = req(v_url, data=payload, headers={"Content-Type": "application/json"})
+              if v_code == 200:
+                  lines.append("✅ Gemini API (Vertex): OK")
+              else:
+                  lines.append(f"❌ Gemini ({code}/{v_code}): {v_body[:160]}")
+
+          # 3. YouTube API
+          yt_data = urllib.parse.urlencode({
+              "client_id": os.environ.get("YT_CLIENT_ID", "").strip(),
+              "client_secret": os.environ.get("YT_CLIENT_SECRET", "").strip(),
+              "refresh_token": os.environ.get("YT_REFRESH_TOKEN", "").strip(),
+              "grant_type": "refresh_token",
+          }).encode()
+          code, body = req("https://oauth2.googleapis.com/token", data=yt_data)
+          if code == 200:
+              token = json.loads(body).get("access_token", "")
+              c_code, c_body = req(
+                  "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
+                  headers={"Authorization": f"Bearer {token}"}
+              )
+              if c_code == 200:
+                  items = json.loads(c_body).get("items", [])
+                  title = items[0]["snippet"]["title"] if items else "канал не найден"
+                  lines.append(f"✅ YouTube API: OK ({title})")
+              else:
+                  lines.append(f"⚠️ YouTube токен OK, но канал ({c_code}): {c_body[:140]}")
+          else:
+              lines.append(f"❌ YouTube OAuth ({code}): {body[:160]}")
+
+          report = "\n".join(lines)
+          print(report)
+
+          # 4. Telegram
+          tg_token = os.environ.get("TG_BOT_TOKEN", "").strip()
+          tg_chat = os.environ.get("TG_CHAT_ID", "").strip()
+          tg_data = urllib.parse.urlencode({"chat_id": tg_chat, "text": report}).encode()
+          t_code, t_body = req(f"https://api.telegram.org/bot{tg_token}/sendMessage", data=tg_data)
+          print("Telegram:", t_code, t_body[:200])
+          if t_code != 200:
+              raise SystemExit(1)
+          EOF
