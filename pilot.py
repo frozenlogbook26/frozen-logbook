@@ -33,6 +33,40 @@ def send_tg(text: str):
         print("Telegram send error:", e)
 
 
+def discover_gemini_models(api_key: str) -> list:
+    candidates = []
+    try:
+        r = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            params={"key": api_key},
+            timeout=20,
+        )
+        if r.status_code == 200:
+            skip = ("embedding", "imagen", "veo", "tts", "audio", "live", "aqa", "robotics", "computer", "image")
+            scored = []
+            for m in r.json().get("models", []):
+                if "generateContent" not in m.get("supportedGenerationMethods", []):
+                    continue
+                name = m.get("name", "").replace("models/", "")
+                low = name.lower()
+                if "gemini" not in low or any(s in low for s in skip):
+                    continue
+                ver_match = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+                ver = float(ver_match.group(1)) if ver_match else 0.0
+                is_flash = 1 if "flash" in low else 0
+                is_clean = 1 if not any(x in low for x in ("lite", "preview", "exp", "thinking", "8b")) else 0
+                scored.append((is_flash, is_clean, ver, name))
+            scored.sort(reverse=True)
+            candidates = [x[3] for x in scored]
+    except Exception as e:
+        print("Model discovery error:", e)
+
+    for fallback in ("gemini-3.8-flash", "gemini-2.5-flash"):
+        if fallback not in candidates:
+            candidates.append(fallback)
+    return candidates[:6]
+
+
 def generate_script() -> dict:
     api_key = os.environ["GEMINI_API_KEY"].strip()
     prompt = """
@@ -59,20 +93,26 @@ Rules:
 - Tone: calm, literary, immersive ship's logbook documentary.
 - Image queries must target real historical photographs from the 1914-1917 Imperial Trans-Antarctic Expedition (Frank Hurley photos, Endurance, Shackleton, Weddell Sea ice, Elephant Island).
 """
-    last_err = ""
-    for model in ("gemini-2.5-flash", "gemini-2.0-flash"):
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    errors = []
+    for model in discover_gemini_models(api_key):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
         }
-        r = requests.post(url, json=payload, timeout=60)
+        r = requests.post(url, params={"key": api_key}, json=payload, timeout=60)
         if r.status_code == 200:
-            raw = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+            parts = r.json()["candidates"][0]["content"]["parts"]
+            text_parts = [p["text"] for p in parts if "text" in p and not p.get("thought")]
+            raw = (text_parts[-1] if text_parts else parts[0]["text"]).strip()
             raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
+            s_idx, e_idx = raw.find("{"), raw.rfind("}")
+            if s_idx != -1 and e_idx != -1:
+                raw = raw[s_idx : e_idx + 1]
+            print(f"Script generated with {model}")
             return json.loads(raw)
-        last_err = f"{model}: {r.status_code} {r.text[:200]}"
-    raise RuntimeError(f"Gemini API failed: {last_err}")
+        errors.append(f"{model}: {r.status_code} {r.text[:140]}")
+    raise RuntimeError("Gemini API failed:\n" + "\n".join(errors[:4]))
 
 
 def fetch_archival_photo(query: str, used_urls: set, out_path: Path) -> bool:
@@ -142,27 +182,34 @@ def fetch_archival_photo(query: str, used_urls: set, out_path: Path) -> bool:
         except Exception:
             continue
 
-    # Fallback dark parchment frame if network fails
     im = Image.new("RGB", (2304, 1296), (18, 24, 32))
     im.save(out_path, "JPEG", quality=90)
     return False
 
 
 async def tts_scene(text: str, mp3_path: Path):
-    try:
-        comm = edge_tts.Communicate(text, voice=VOICE, rate="-6%", pitch="-2Hz", boundary="WordBoundary")
-    except TypeError:
-        comm = edge_tts.Communicate(text, voice=VOICE, rate="-6%", pitch="-2Hz")
+    last_exc = None
+    for attempt in range(3):
+        try:
+            try:
+                comm = edge_tts.Communicate(text, voice=VOICE, rate="-6%", pitch="-2Hz", boundary="WordBoundary")
+            except TypeError:
+                comm = edge_tts.Communicate(text, voice=VOICE, rate="-6%", pitch="-2Hz")
 
-    words = []
-    with open(mp3_path, "wb") as f:
-        async for chunk in comm.stream():
-            ctype = chunk.get("type")
-            if ctype == "audio":
-                f.write(chunk["data"])
-            elif ctype == "WordBoundary":
-                words.append((chunk["offset"] / 1e7, chunk["duration"] / 1e7, chunk["text"]))
-    return words
+            words = []
+            with open(mp3_path, "wb") as f:
+                async for chunk in comm.stream():
+                    ctype = chunk.get("type")
+                    if ctype == "audio":
+                        f.write(chunk["data"])
+                    elif ctype == "WordBoundary":
+                        words.append((chunk["offset"] / 1e7, chunk["duration"] / 1e7, chunk["text"]))
+            if mp3_path.exists() and mp3_path.stat().st_size > 1000:
+                return words
+        except Exception as e:
+            last_exc = e
+            await asyncio.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"Edge TTS failed: {last_exc}")
 
 
 def probe_duration(path: Path) -> float:
@@ -254,7 +301,6 @@ def make_thumbnail(bg_path: Path, thumb_title: str, out_path: Path):
     im = ImageEnhance.Contrast(im).enhance(1.15)
     im = ImageEnhance.Brightness(im).enhance(0.75)
 
-    # Bottom gradient for clean readability
     overlay = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
     odraw = ImageDraw.Draw(overlay)
     for y in range(280, 720):
@@ -385,7 +431,6 @@ def main():
         pause = 0.75
         clip_dur = speech_dur + pause
 
-        # Pad speech audio cleanly to match clip_dur
         subprocess.run(
             [
                 "ffmpeg", "-y", "-i", str(mp3_path),
