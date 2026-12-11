@@ -4,16 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Режим: test (2-3 мин, unlisted) или prod (45-60 мин, public)"
+        description: "Режим: prod (45-60 мин, public) или test (3 мин, unlisted)"
         required: true
-        default: "test"
+        default: "prod"
         type: choice
         options:
-          - test
           - prod
-  # Когда одобришь тест — уберём # в 2 строках ниже, и завод будет сам постить каждый день в 13:00 UTC (16:00 МСК)
-  # schedule:
-  #   - cron: "0 13 * * *"
+          - test
+  # Автозапуск каждый день в 18:00 UTC -> публикация ~20:00 UTC (15:00 Нью-Йорк / пик США)
+  schedule:
+    - cron: "0 18 * * *"
 
 permissions:
   contents: write
@@ -21,7 +21,7 @@ permissions:
 jobs:
   build_and_upload:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
