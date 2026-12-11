@@ -3,364 +3,350 @@
     "id": "scott_amundsen_1911",
     "title_topic": "The Race to the South Pole (1910–1912): Scott vs. Amundsen and the Tragedy of Terra Nova",
     "era": "1910–1912",
-    "cover_queries": [
-      "Terra Nova ship iceberg Antarctica 1911 Herbert Ponting",
-      "Robert Falcon Scott Terra Nova expedition Antarctica",
-      "Roald Amundsen South Pole Framheim 1911"
-    ],
-    "expedition_queries": [
-      "Herbert Ponting Terra Nova photograph",
-      "Robert Falcon Scott South Pole party 1912",
-      "Roald Amundsen South Pole expedition 1911",
-      "Terra Nova expedition crew ship deck 1911",
-      "Cape Evans hut Scott expedition interior",
-      "Terra Nova expedition sledging dogs ponies",
-      "Fram ship Roald Amundsen Antarctica 1911",
-      "Amundsen South Pole tent Polheim 1911"
-    ],
-    "painting_queries": [
-      "Terra Nova ship Antarctica painting",
-      "Antarctic expedition ship ice painting 1912",
-      "polar expedition explorers snow blizzard illustration"
-    ],
-    "location_queries": [
-      "Ross Ice Shelf Antarctica dramatic landscape",
-      "McMurdo Sound Mount Erebus Antarctica",
-      "Antarctica blue iceberg polar ocean",
-      "Antarctic blizzard vast snow plateau"
-    ],
+    "cover_queries": ["Terra Nova ship iceberg Antarctica 1911 Herbert Ponting", "Roald Amundsen South Pole Framheim 1911"],
+    "expedition_queries": ["Herbert Ponting Terra Nova photograph", "Robert Falcon Scott South Pole party 1912", "Roald Amundsen South Pole expedition 1911", "Cape Evans hut Scott expedition", "Fram ship Roald Amundsen Antarctica 1911"],
+    "painting_queries": ["Terra Nova ship Antarctica painting", "Antarctic expedition explorers blizzard painting"],
+    "location_queries": ["Ross Ice Shelf Antarctica dramatic landscape", "McMurdo Sound Mount Erebus Antarctica"],
     "done": false
   },
   {
     "id": "shackleton_endurance_1914",
-    "title_topic": "Shackleton's Endurance Expedition (1914–1917): 22 Months Stranded in the Antarctic Ice",
+    "title_topic": "Shackleton's Endurance (1914–1917): 22 Months Stranded in the Antarctic Ice",
     "era": "1914–1917",
-    "cover_queries": [
-      "Endurance ship trapped pack ice Frank Hurley 1915",
-      "Endurance sinking Weddell Sea Frank Hurley",
-      "Imperial Trans-Antarctic Expedition Endurance night 1915"
-    ],
-    "expedition_queries": [
-      "Frank Hurley Endurance expedition photograph",
-      "Ernest Shackleton Endurance crew portrait 1915",
-      "Endurance trapped Weddell Sea ice 1915",
-      "Ocean Camp Endurance pack ice 1915",
-      "James Caird lifeboat Elephant Island 1916",
-      "Elephant Island rescue Yelcho 1916",
-      "Frank Wild Endurance crew Antarctica",
-      "South Georgia Shackleton whaling station 1916"
-    ],
-    "painting_queries": [
-      "Endurance ship Weddell Sea painting",
-      "wooden lifeboat stormy Antarctic ocean painting",
-      "sailing ship crushed pack ice painting"
-    ],
-    "location_queries": [
-      "Weddell Sea pack ice Antarctica",
-      "South Georgia mountains glaciers dramatic",
-      "Elephant Island Antarctica rocky coast",
-      "Southern Ocean giant waves storm"
-    ],
+    "cover_queries": ["Endurance ship trapped pack ice Frank Hurley 1915", "Endurance sinking Weddell Sea Frank Hurley"],
+    "expedition_queries": ["Frank Hurley Endurance expedition photograph", "Ernest Shackleton Endurance crew 1915", "Ocean Camp Endurance pack ice 1915", "James Caird lifeboat Elephant Island 1916", "Elephant Island rescue Yelcho 1916"],
+    "painting_queries": ["Endurance ship Weddell Sea painting", "wooden lifeboat stormy Antarctic ocean painting"],
+    "location_queries": ["Weddell Sea pack ice Antarctica", "South Georgia mountains glaciers dramatic"],
     "done": false
   },
   {
     "id": "titanic_1912",
     "title_topic": "RMS Titanic (1912): Inside the Final Hours and the Forgotten Stories of Her Crew",
     "era": "1912",
-    "cover_queries": [
-      "RMS Titanic sinking painting Willy Stower",
-      "RMS Titanic ocean liner 1912 photograph",
-      "RMS Titanic leaving Southampton 1912"
-    ],
-    "expedition_queries": [
-      "RMS Titanic 1912 photograph",
-      "Titanic Captain Edward Smith officers crew",
-      "Titanic lifeboats Carpathia rescue 1912",
-      "Titanic iceberg North Atlantic 1912 photograph",
-      "Titanic promenade deck bridge grand staircase",
-      "RMS Carpathia Titanic survivors 1912",
-      "Titanic departure Queenstown Cobh 1912",
-      "Titanic wireless operator Jack Phillips"
-    ],
-    "painting_queries": [
-      "Sinking of the Titanic painting 1912",
-      "Willy Stower Titanic painting",
-      "ocean liner iceberg night painting"
-    ],
-    "location_queries": [
-      "North Atlantic iceberg twilight fog",
-      "dark North Atlantic ocean night waves",
-      "giant blue iceberg Labrador Sea",
-      "cold ocean mist horizon dusk"
-    ],
-    "done": false
-  },
-  {
-    "id": "mary_celeste_1872",
-    "title_topic": "The Mystery of the Mary Celeste (1872): The Most Famous Ghost Ship in Maritime History",
-    "era": "1872",
-    "cover_queries": [
-      "Mary Celeste ghost ship painting",
-      "Mary Celeste brigantine sailing ship illustration",
-      "abandoned sailing ship stormy Atlantic oil painting"
-    ],
-    "expedition_queries": [
-      "Mary Celeste brigantine ship 1872",
-      "Benjamin Briggs Mary Celeste captain",
-      "Dei Gratia ship Mary Celeste",
-      "19th century brigantine sailing ship deck crew",
-      "Gibraltar harbor 19th century sailing ships",
-      "Azores islands 19th century ocean"
-    ],
-    "painting_queries": [
-      "sailing ship storm Atlantic oil painting 19th century",
-      "ghost ship fog ocean oil painting",
-      "abandoned tall ship sea painting",
-      "19th century ship cabin lantern painting"
-    ],
-    "location_queries": [
-      "Azores Atlantic ocean misty waves",
-      "stormy North Atlantic dark sea fog",
-      "wooden tall ship sails dramatic sky",
-      "lonely ocean horizon storm clouds"
-    ],
+    "cover_queries": ["RMS Titanic sinking painting Willy Stower", "RMS Titanic ocean liner 1912 photograph"],
+    "expedition_queries": ["RMS Titanic 1912 photograph", "Titanic Captain Edward Smith officers crew", "Titanic lifeboats Carpathia rescue 1912", "Titanic iceberg North Atlantic 1912 photograph", "Titanic departure Queenstown Cobh 1912"],
+    "painting_queries": ["Sinking of the Titanic painting 1912", "ocean liner iceberg night painting"],
+    "location_queries": ["North Atlantic iceberg twilight fog", "dark North Atlantic ocean night waves"],
     "done": false
   },
   {
     "id": "franklin_1845",
     "title_topic": "The Lost Franklin Expedition (1845): How 129 Men Vanished with HMS Erebus and Terror",
     "era": "1845–1848",
-    "cover_queries": [
-      "HMS Erebus and Terror in the Arctic oil painting",
-      "Franklin expedition ships ice painting",
-      "HMS Terror crushed in ice Arctic painting"
-    ],
-    "expedition_queries": [
-      "John Franklin expedition daguerreotype portrait 1845",
-      "HMS Erebus HMS Terror Arctic expedition",
-      "Francis Crozier James Fitzjames portrait 1845",
-      "Franklin expedition relics King William Island",
-      "Beechey Island Franklin expedition graves",
-      "HMS Erebus wreck underwater Parks Canada",
-      "Franklin search expedition Arctic 1850"
-    ],
-    "painting_queries": [
-      "Franklin lost expedition painting Arctic",
-      "Man Proposes God Disposes Edwin Landseer",
-      "19th century Arctic expedition ship ice oil painting",
-      "British Royal Navy Arctic ships icebergs painting"
-    ],
-    "location_queries": [
-      "Canadian Arctic sea ice pack twilight",
-      "King William Island Nunavut Arctic tundra",
-      "Lancaster Sound Arctic ocean icebergs",
-      "Arctic winter storm frozen sea"
-    ],
+    "cover_queries": ["HMS Erebus and Terror in the Arctic oil painting", "Franklin expedition ships ice painting"],
+    "expedition_queries": ["John Franklin expedition daguerreotype portrait 1845", "HMS Erebus HMS Terror Arctic expedition", "Francis Crozier James Fitzjames portrait 1845", "Beechey Island Franklin expedition graves", "HMS Erebus wreck underwater"],
+    "painting_queries": ["Man Proposes God Disposes Edwin Landseer", "19th century Arctic expedition ship ice oil painting"],
+    "location_queries": ["Canadian Arctic sea ice pack twilight", "King William Island Nunavut Arctic tundra"],
+    "done": false
+  },
+  {
+    "id": "mary_celeste_1872",
+    "title_topic": "The Mystery of the Mary Celeste (1872): The Most Famous Ghost Ship in Maritime History",
+    "era": "1872",
+    "cover_queries": ["Mary Celeste ghost ship painting", "abandoned sailing ship stormy Atlantic oil painting"],
+    "expedition_queries": ["Mary Celeste brigantine ship 1872", "Benjamin Briggs Mary Celeste captain", "Dei Gratia ship Mary Celeste", "19th century brigantine sailing ship deck crew", "Gibraltar harbor 19th century sailing ships"],
+    "painting_queries": ["sailing ship storm Atlantic oil painting 19th century", "ghost ship fog ocean oil painting"],
+    "location_queries": ["Azores Atlantic ocean misty waves", "stormy North Atlantic dark sea fog"],
+    "done": false
+  },
+  {
+    "id": "lusitania_1915",
+    "title_topic": "The Sinking of RMS Lusitania (1915): 18 Minutes That Changed World History",
+    "era": "1915",
+    "cover_queries": ["RMS Lusitania sinking painting 1915", "RMS Lusitania ocean liner photograph"],
+    "expedition_queries": ["RMS Lusitania New York Liverpool photograph", "Lusitania sinking 1915 survivors Queenstown", "Captain William Thomas Turner Lusitania", "U-20 submarine Walther Schwieger 1915", "RMS Lusitania deck passengers 1914"],
+    "painting_queries": ["Sinking of the Lusitania Norman Wilkinson painting", "ocean liner torpedoed sea painting"],
+    "location_queries": ["Celtic Sea Ireland dramatic ocean cliffs", "dark stormy Atlantic ocean clouds"],
+    "done": false
+  },
+  {
+    "id": "essex_1820",
+    "title_topic": "The Tragedy of the Whaleship Essex (1820): The Real Shipwreck That Inspired Moby-Dick",
+    "era": "1820–1821",
+    "cover_queries": ["whaleship Essex sperm whale attack painting", "19th century whaling ship sperm whale oil painting"],
+    "expedition_queries": ["Whaleship Essex Owen Chase Nantucket", "19th century Nantucket whaling ship crew", "sperm whale attacking whaleboat 19th century", "Henderson Island Pitcairn Pacific", "19th century whaling ship deck"],
+    "painting_queries": ["sperm whale sinking ship oil painting", "open whaleboat lost at sea storm painting"],
+    "location_queries": ["South Pacific ocean vast dark waves", "remote rocky Pacific island ocean"],
+    "done": false
+  },
+  {
+    "id": "britannic_1916",
+    "title_topic": "HMHS Britannic (1916): The Forgotten Sinking of Titanic's Giant Sister Ship",
+    "era": "1916",
+    "cover_queries": ["HMHS Britannic hospital ship 1916 photograph", "HMHS Britannic sinking Aegean Sea painting"],
+    "expedition_queries": ["HMHS Britannic Belfast launch 1914", "HMHS Britannic hospital ship nurses crew", "Violet Jessop Britannic Titanic survivor", "Britannic lifeboats rescue 1916", "HMHS Britannic wreck Kea"],
+    "painting_queries": ["hospital ship sinking WWI painting", "large steamship sinking sea illustration"],
+    "location_queries": ["Aegean Sea Greece dramatic dark waves", "Kea island Greece rocky sea coast"],
     "done": false
   },
   {
     "id": "byrd_antarctica_1928",
-    "title_topic": "Admiral Byrd's Antarctic Expeditions (1928–1947): Little America and the Secrets of the Ice",
+    "title_topic": "Admiral Byrd in Antarctica (1928–1947): Little America, the Snow Cruiser, and Operation Highjump",
     "era": "1928–1947",
-    "cover_queries": [
-      "Operation Highjump Antarctica ship ice 1947",
-      "Richard E Byrd Antarctic expedition ship 1929",
-      "Antarctic Snow Cruiser 1940 expedition"
-    ],
-    "expedition_queries": [
-      "Richard E Byrd Antarctic expedition photograph",
-      "Little America Antarctica base 1929 1934",
-      "Operation Highjump Antarctica 1947 US Navy",
-      "Antarctic Snow Cruiser 1939 1940",
-      "USS North Star Bear of Oakland Antarctica",
-      "Byrd South Pole flight Floyd Bennett plane 1929",
-      "USS Mount Olympus Operation Highjump ice",
-      "Antarctica expedition crew winter 1934"
-    ],
-    "painting_queries": [
-      "Antarctic expedition icebreaker ship painting",
-      "polar exploration airplane glacier illustration"
-    ],
-    "location_queries": [
-      "Bay of Whales Ross Ice Shelf Antarctica",
-      "Antarctic icebreaker ship sea ice",
-      "Transantarctic Mountains glaciers dramatic",
-      "Antarctica sunset icebergs ocean"
-    ],
+    "cover_queries": ["Operation Highjump Antarctica ship ice 1947", "Antarctic Snow Cruiser 1940 expedition"],
+    "expedition_queries": ["Richard E Byrd Antarctic expedition photograph", "Little America Antarctica base 1929 1934", "Operation Highjump Antarctica 1947 US Navy", "Antarctic Snow Cruiser 1939 1940", "Byrd South Pole flight Floyd Bennett plane 1929"],
+    "painting_queries": ["Antarctic expedition icebreaker ship painting", "polar exploration airplane glacier illustration"],
+    "location_queries": ["Bay of Whales Ross Ice Shelf Antarctica", "Transantarctic Mountains glaciers dramatic"],
     "done": false
   },
   {
     "id": "nansen_fram_1893",
     "title_topic": "Nansen's Fram Expedition (1893–1896): Freezing a Ship on Purpose to Reach the North Pole",
     "era": "1893–1896",
-    "cover_queries": [
-      "Fram ship frozen Arctic ice Nansen 1895",
-      "Fram in the ice Fridtjof Nansen photograph",
-      "Nansen Fram Arctic expedition night"
-    ],
-    "expedition_queries": [
-      "Fridtjof Nansen Fram expedition photograph",
-      "Fram ship Arctic pack ice 1894 1895",
-      "Nansen and Johansen skis Arctic 1895",
-      "Fram crew onboard deck winter 1894",
-      "Otto Sverdrup Fram expedition Arctic",
-      "Franz Josef Land Nansen Jackson 1896",
-      "Fram ship Norway museum Oslo"
-    ],
-    "painting_queries": [
-      "Fram ship Arctic aurora oil painting",
-      "Arctic ship polar icebergs 19th century painting"
-    ],
-    "location_queries": [
-      "Arctic Ocean pressure ridges sea ice",
-      "aurora borealis polar ice night",
-      "Franz Josef Land Arctic glaciers",
-      "Norwegian Arctic fjord winter snow"
-    ],
-    "done": false
-  },
-  {
-    "id": "chelyuskin_1934",
-    "title_topic": "The Sinking of the SS Chelyuskin (1934): 104 Castaways on the Drifting Arctic Ice",
-    "era": "1933–1934",
-    "cover_queries": [
-      "SS Chelyuskin trapped Arctic ice 1934",
-      "Chelyuskin sinking Chukchi Sea 1934",
-      "Chelyuskin ice camp rescue 1934"
-    ],
-    "expedition_queries": [
-      "Chelyuskin ship Arctic 1934",
-      "Otto Schmidt Chelyuskin expedition",
-      "Chelyuskin camp drifting ice 1934",
-      "Chelyuskin rescue polar aviation 1934",
-      "Soviet Arctic icebreaker 1930s photograph",
-      "Chukchi Sea ice floe expedition"
-    ],
-    "painting_queries": [
-      "steamship crushed Arctic ice painting",
-      "polar icebreaker Arctic sea painting"
-    ],
-    "location_queries": [
-      "Chukchi Sea drifting sea ice winter",
-      "Arctic ocean ice floes dark clouds",
-      "Siberian Arctic snowy coast storm",
-      "icebreaker ship frozen polar sea"
-    ],
+    "cover_queries": ["Fram ship frozen Arctic ice Nansen 1895", "Fram in the ice Fridtjof Nansen photograph"],
+    "expedition_queries": ["Fridtjof Nansen Fram expedition photograph", "Fram ship Arctic pack ice 1894 1895", "Nansen and Johansen skis Arctic 1895", "Fram crew onboard deck winter 1894", "Franz Josef Land Nansen Jackson 1896"],
+    "painting_queries": ["Fram ship Arctic aurora oil painting", "Arctic ship polar icebergs 19th century painting"],
+    "location_queries": ["Arctic Ocean pressure ridges sea ice", "aurora borealis polar ice night"],
     "done": false
   },
   {
     "id": "mawson_1911",
     "title_topic": "Alone in Antarctica (1911–1914): Douglas Mawson's Impossible Fight for Survival",
     "era": "1911–1914",
-    "cover_queries": [
-      "Australasian Antarctic Expedition blizzard Frank Hurley 1912",
-      "SY Aurora Antarctic ship ice 1912",
-      "Douglas Mawson expedition Antarctica 1912"
-    ],
-    "expedition_queries": [
-      "Douglas Mawson Australasian Antarctic Expedition",
-      "Frank Hurley Commonwealth Bay blizzard 1912",
-      "Mawson hut Cape Denison Antarctica 1912",
-      "SY Aurora Antarctic ship crew 1912",
-      "Xavier Mertz Belgrave Ninnis Mawson",
-      "Australasian Antarctic Expedition sledging dogs"
-    ],
-    "painting_queries": [
-      "Antarctic blizzard lone explorer painting",
-      "polar ship icebergs stormy sea painting"
-    ],
-    "location_queries": [
-      "Antarctic crevasse deep blue glacier",
-      "Antarctica katabatic wind blowing snow",
-      "Commonwealth Bay Antarctica icy coast",
-      "endless Antarctic ice plateau blizzard"
-    ],
+    "cover_queries": ["Australasian Antarctic Expedition blizzard Frank Hurley 1912", "SY Aurora Antarctic ship ice 1912"],
+    "expedition_queries": ["Douglas Mawson Australasian Antarctic Expedition", "Frank Hurley Commonwealth Bay blizzard 1912", "Mawson hut Cape Denison Antarctica 1912", "SY Aurora Antarctic ship crew 1912", "Xavier Mertz Belgrave Ninnis Mawson"],
+    "painting_queries": ["Antarctic blizzard lone explorer painting", "polar ship icebergs stormy sea painting"],
+    "location_queries": ["Antarctic crevasse deep blue glacier", "Antarctica katabatic wind blowing snow"],
     "done": false
   },
   {
     "id": "belgica_1897",
-    "title_topic": "The Belgica Expedition (1897–1899): The First Men to Survive the Antarctic Polar Night",
+    "title_topic": "The Belgica Expedition (1897–1899): The First Men Trapped in the Antarctic Polar Night",
     "era": "1897–1899",
-    "cover_queries": [
-      "RV Belgica trapped Antarctic pack ice 1898",
-      "Belgian Antarctic Expedition Belgica ship ice",
-      "Belgica expedition Antarctica winter 1898"
-    ],
-    "expedition_queries": [
-      "Belgian Antarctic Expedition 1897 Belgica",
-      "Adrien de Gerlache Belgica crew",
-      "Frederick Cook Belgica Antarctic photograph 1898",
-      "Roald Amundsen Belgica expedition",
-      "Belgica ship pack ice Antarctica 1898",
-      "Belgica crew sawing ice channel Antarctica"
-    ],
-    "painting_queries": [
-      "ship frozen in polar night ice painting",
-      "19th century Antarctic expedition painting"
-    ],
-    "location_queries": [
-      "Antarctic Peninsula dark blue icebergs",
-      "Antarctica polar twilight frozen ocean",
-      "Gerlache Strait Antarctica snowy mountains",
-      "icy sea fog Southern Ocean"
-    ],
+    "cover_queries": ["RV Belgica trapped Antarctic pack ice 1898", "Belgian Antarctic Expedition Belgica ship ice"],
+    "expedition_queries": ["Belgian Antarctic Expedition 1897 Belgica", "Adrien de Gerlache Belgica crew", "Frederick Cook Belgica Antarctic photograph 1898", "Roald Amundsen Belgica expedition", "Belgica crew sawing ice channel Antarctica"],
+    "painting_queries": ["ship frozen in polar night ice painting", "19th century Antarctic expedition painting"],
+    "location_queries": ["Antarctic Peninsula dark blue icebergs", "Gerlache Strait Antarctica snowy mountains"],
+    "done": false
+  },
+  {
+    "id": "edmund_fitzgerald_1975",
+    "title_topic": "The Wreck of SS Edmund Fitzgerald (1975): What Really Sank the Giant of Lake Superior",
+    "era": "1975",
+    "cover_queries": ["SS Edmund Fitzgerald freighter Lake Superior photograph", "Great Lakes freighter winter storm waves"],
+    "expedition_queries": ["SS Edmund Fitzgerald 1958 1975 photograph", "Edmund Fitzgerald deck Great Lakes freighter", "Whitefish Point Lighthouse Lake Superior", "SS Arthur M Anderson Lake Superior", "Great Lakes ore carrier storm ice"],
+    "painting_queries": ["freighter ship giant storm waves painting", "cargo ship sinking storm night illustration"],
+    "location_queries": ["Lake Superior November storm giant waves", "Whitefish Bay Lake Superior winter"],
+    "done": false
+  },
+  {
+    "id": "andrea_doria_1956",
+    "title_topic": "The Sinking of SS Andrea Doria (1956): Midnight Collision in the Atlantic Fog",
+    "era": "1956",
+    "cover_queries": ["SS Andrea Doria sinking 1956 photograph", "SS Andrea Doria Italian ocean liner"],
+    "expedition_queries": ["SS Andrea Doria 1956 sinking listing", "MS Stockholm damaged bow 1956 collision", "Andrea Doria rescue lifeboats Ile de France", "SS Andrea Doria ocean liner New York", "Nantucket fog Atlantic shipping 1956"],
+    "painting_queries": ["ocean liner collision fog night painting", "sinking passenger liner Atlantic painting"],
+    "location_queries": ["Nantucket dense sea fog Atlantic", "dark stormy Atlantic ocean twilight"],
+    "done": false
+  },
+  {
+    "id": "jeannette_1879",
+    "title_topic": "The Doomed Voyage of USS Jeannette (1879–1881): Crushed in the Siberian Arctic Ice",
+    "era": "1879–1881",
+    "cover_queries": ["USS Jeannette crushed Arctic ice 1881", "Jeannette expedition Arctic ship ice illustration"],
+    "expedition_queries": ["USS Jeannette Arctic expedition 1879", "George W De Long Jeannette expedition", "George Melville Jeannette expedition rescue", "Jeannette expedition Lena Delta Siberia", "USS Jeannette crew dragging boats ice"],
+    "painting_queries": ["USS Jeannette sinking pack ice illustration", "19th century Arctic shipwreck ice oil painting"],
+    "location_queries": ["Laptev Sea Siberian Arctic ice floes", "Lena Delta Siberia frozen tundra winter"],
+    "done": false
+  },
+  {
+    "id": "karluk_1913",
+    "title_topic": "The Last Voyage of the Karluk (1913–1914): Shipwrecked and Abandoned in the Arctic",
+    "era": "1913–1914",
+    "cover_queries": ["HMCS Karluk trapped Arctic ice 1913", "Karluk ship sinking Chukchi Sea 1914"],
+    "expedition_queries": ["HMCS Karluk Canadian Arctic Expedition 1913", "Robert Bartlett captain Karluk expedition", "Vilhjalmur Stefansson Arctic expedition", "Wrangel Island Karluk survivors 1914", "Shipwreck Camp Karluk Arctic ice 1914"],
+    "painting_queries": ["wooden ship crushed Arctic sea ice painting", "Arctic castaways sledging frozen sea illustration"],
+    "location_queries": ["Wrangel Island Russian Arctic snowy coast", "Chukchi Sea drifting sea ice winter"],
     "done": false
   },
   {
     "id": "italia_1928",
     "title_topic": "The Crash of Airship Italia (1928): The Red Tent on the Drifting Arctic Ice",
     "era": "1928",
-    "cover_queries": [
-      "Airship Italia Arctic 1928 Umberto Nobile",
-      "Krassin icebreaker rescue Airship Italia 1928",
-      "Airship Italia Svalbard 1928"
-    ],
-    "expedition_queries": [
-      "Airship Italia 1928 Arctic",
-      "Umberto Nobile Italia expedition crew",
-      "Red Tent Italia crash Arctic ice 1928",
-      "Icebreaker Krassin rescue 1928",
-      "Ny-Alesund Svalbard airship hangar 1928",
-      "Roald Amundsen Latham rescue 1928"
-    ],
-    "painting_queries": [
-      "dirigible airship over Arctic ice painting",
-      "Arctic icebreaker rescue storm painting"
-    ],
-    "location_queries": [
-      "Svalbard glacier mountains misty fjord",
-      "drifting Arctic sea ice twilight",
-      "Spitsbergen snowy peaks Arctic ocean",
-      "polar icebreaker breaking sea ice"
-    ],
+    "cover_queries": ["Airship Italia Arctic 1928 Umberto Nobile", "Krassin icebreaker rescue Airship Italia 1928"],
+    "expedition_queries": ["Airship Italia 1928 Arctic", "Umberto Nobile Italia expedition crew", "Red Tent Italia crash Arctic ice 1928", "Icebreaker Krassin rescue 1928", "Ny-Alesund Svalbard airship hangar 1928"],
+    "painting_queries": ["dirigible airship over Arctic ice painting", "Arctic icebreaker rescue storm painting"],
+    "location_queries": ["Svalbard glacier mountains misty fjord", "Spitsbergen snowy peaks Arctic ocean"],
+    "done": false
+  },
+  {
+    "id": "andree_balloon_1897",
+    "title_topic": "Andrée's Arctic Balloon Expedition (1897): Three Men Who Tried to Fly to the North Pole",
+    "era": "1897",
+    "cover_queries": ["Andree Arctic balloon crash ice 1897 photograph", "Andree expedition balloon Ornen Svalbard 1897"],
+    "expedition_queries": ["Salomon August Andree balloon expedition 1897", "Nils Strindberg Knut Fraenkel Andree photograph", "Andree expedition Kvitoya camp 1930 discovery", "Ornen hydrogen balloon Danes Island 1897", "Andree expedition dragging sledges ice 1897"],
+    "painting_queries": ["hot air balloon over Arctic icebergs illustration", "polar explorers desolate ice field painting"],
+    "location_queries": ["Kvitoya Svalbard frozen Arctic island", "Svalbard Arctic pack ice mist"],
+    "done": false
+  },
+  {
+    "id": "chelyuskin_1934",
+    "title_topic": "The Sinking of SS Chelyuskin (1934): 104 Castaways on the Drifting Arctic Ice",
+    "era": "1933–1934",
+    "cover_queries": ["SS Chelyuskin trapped Arctic ice 1934", "Chelyuskin sinking Chukchi Sea 1934"],
+    "expedition_queries": ["Chelyuskin ship Arctic 1934", "Otto Schmidt Chelyuskin expedition", "Chelyuskin camp drifting ice 1934", "Chelyuskin rescue polar aviation 1934", "Soviet Arctic icebreaker 1930s photograph"],
+    "painting_queries": ["steamship crushed Arctic ice painting", "polar icebreaker Arctic sea painting"],
+    "location_queries": ["Chukchi Sea drifting sea ice winter", "Arctic ocean ice floes dark clouds"],
     "done": false
   },
   {
     "id": "baychimo_1931",
     "title_topic": "SS Baychimo (1931): The Arctic Ghost Ship That Drifted Frozen for 38 Years",
     "era": "1931–1969",
-    "cover_queries": [
-      "SS Baychimo ghost ship Arctic ice 1931",
-      "SS Baychimo trapped pack ice Alaska",
-      "abandoned ship Arctic sea ice ghost ship"
-    ],
-    "expedition_queries": [
-      "SS Baychimo Hudson Bay Company",
-      "Barrow Alaska Arctic coast 1930s",
-      "Arctic trading ship steamship pack ice 1930s",
-      "Hudson Bay Company Arctic supply ship",
-      "Beaufort Sea pack ice ship 1930s"
-    ],
-    "painting_queries": [
-      "abandoned ghost ship trapped Arctic ice painting",
-      "derelict steamship polar ice fog painting"
-    ],
-    "location_queries": [
-      "Beaufort Sea drifting pack ice fog",
-      "Alaskan Arctic frozen sea coast winter",
-      "misty Arctic ocean giant ice floes",
-      "dark stormy polar horizon snow"
-    ],
+    "cover_queries": ["SS Baychimo ghost ship Arctic ice 1931", "abandoned ship Arctic sea ice ghost ship"],
+    "expedition_queries": ["SS Baychimo Hudson Bay Company", "Barrow Alaska Arctic coast 1930s", "Arctic trading steamship pack ice 1930s", "Hudson Bay Company Arctic supply ship", "Beaufort Sea pack ice ship 1930s"],
+    "painting_queries": ["abandoned ghost ship trapped Arctic ice painting", "derelict steamship polar ice fog painting"],
+    "location_queries": ["Beaufort Sea drifting pack ice fog", "Alaskan Arctic frozen sea coast winter"],
+    "done": false
+  },
+  {
+    "id": "bounty_1789",
+    "title_topic": "Mutiny on the Bounty (1789): Bligh's Impossible 3,600-Mile Open-Boat Survival Voyage",
+    "era": "1789",
+    "cover_queries": ["Mutiny on the Bounty Robert Dodd painting 1790", "HMS Bounty Tahiti sailing ship painting"],
+    "expedition_queries": ["HMS Bounty mutiny Captain William Bligh", "Fletcher Christian HMS Bounty Pitcairn", "William Bligh launch open boat 1789", "Pitcairn Island Bounty Bay", "18th century Royal Navy frigate sailing ship"],
+    "painting_queries": ["Robert Dodd Mutiny on the Bounty painting", "18th century tall ship storm South Pacific oil painting"],
+    "location_queries": ["Pitcairn Island dramatic ocean cliffs", "Tahiti South Pacific stormy sea"],
+    "done": false
+  },
+  {
+    "id": "medusa_1816",
+    "title_topic": "The Raft of the Medusa (1816): 13 Days of Madness Adrift in the Atlantic",
+    "era": "1816",
+    "cover_queries": ["The Raft of the Medusa Theodore Gericault painting", "French frigate Meduse shipwreck 1816"],
+    "expedition_queries": ["Raft of the Medusa Gericault Louvre", "French frigate Meduse 1816 shipwreck", "Banc d'Arguin Mauritania shipwreck", "19th century French frigate sailing ship", "survivors shipwreck raft ocean 1816"],
+    "painting_queries": ["Theodore Gericault Raft of the Medusa", "19th century shipwreck storm waves oil painting"],
+    "location_queries": ["Atlantic ocean giant stormy swells", "Mauritania Atlantic coast mist waves"],
+    "done": false
+  },
+  {
+    "id": "wager_1741",
+    "title_topic": "The Wreck of HMS Wager (1741): Shipwreck, Mutiny, and Survival at Cape Horn",
+    "era": "1741–1742",
+    "cover_queries": ["HMS Wager shipwreck Patagonia painting", "18th century British warship storm Cape Horn painting"],
+    "expedition_queries": ["HMS Wager 1741 Anson voyage", "George Anson voyage around the world 1740", "John Byron HMS Wager Patagonian coast", "Cape Horn sailing ship storm 18th century", "Patagonian fjords Chile shipwreck"],
+    "painting_queries": ["18th century shipwreck rocky coast oil painting", "tall ship storm Cape Horn waves painting"],
+    "location_queries": ["Cape Horn Chile stormy ocean waves", "Patagonia dark fjords misty glaciers"],
+    "done": false
+  },
+  {
+    "id": "empress_of_ireland_1914",
+    "title_topic": "Empress of Ireland (1914): Canada's Forgotten Titanic That Sank in 14 Minutes",
+    "era": "1914",
+    "cover_queries": ["RMS Empress of Ireland ocean liner photograph", "Empress of Ireland sinking 1914 illustration"],
+    "expedition_queries": ["RMS Empress of Ireland Quebec photograph", "Empress of Ireland collision Storstad 1914", "SS Storstad damaged bow 1914", "Empress of Ireland survivors Rimouski 1914", "Henry George Kendall captain Empress of Ireland"],
+    "painting_queries": ["ocean liner sinking river fog illustration", "steamship collision night fog painting"],
+    "location_queries": ["Saint Lawrence River fog twilight water", "Quebec Saint Lawrence dark stormy river"],
+    "done": false
+  },
+  {
+    "id": "greely_1881",
+    "title_topic": "The Lady Franklin Bay Expedition (1881–1884): Three Years of Starvation in the High Arctic",
+    "era": "1881–1884",
+    "cover_queries": ["Greely expedition rescue Cape Sabine 1884", "Adolphus Greely Arctic expedition photograph 1881"],
+    "expedition_queries": ["Adolphus Greely Lady Franklin Bay expedition", "Fort Conger Ellesmere Island 1882", "Cape Sabine Greely rescue USS Thetis 1884", "Greely expedition survivors photograph 1884", "SS Proteus Arctic expedition 1881"],
+    "painting_queries": ["Arctic rescue ship icebergs 19th century painting", "starving Arctic explorers tent blizzard illustration"],
+    "location_queries": ["Ellesmere Island Nunavut frozen fjords", "Smith Sound Arctic sea ice cliffs"],
+    "done": false
+  },
+  {
+    "id": "ross_antarctica_1839",
+    "title_topic": "James Clark Ross's Antarctic Voyage (1839–1843): Discovering the Ice Wall at the End of the Earth",
+    "era": "1839–1843",
+    "cover_queries": ["HMS Erebus and Terror Antarctic icebergs painting 1842", "James Clark Ross expedition Antarctica Mount Erebus"],
+    "expedition_queries": ["James Clark Ross Antarctic expedition 1841", "HMS Erebus HMS Terror Ross Sea", "Mount Erebus Antarctica discovery 1841", "Ross Ice Barrier 19th century engraving", "Francis Crozier HMS Terror Ross expedition"],
+    "painting_queries": ["HMS Erebus Terror storm icebergs painting", "Antarctic ice barrier sailing ships oil painting"],
+    "location_queries": ["Ross Ice Shelf towering ice cliff Antarctica", "Mount Erebus smoking volcano Antarctica"],
+    "done": false
+  },
+  {
+    "id": "cook_peary_1909",
+    "title_topic": "Cook vs. Peary (1908–1909): The Bitter Controversy Over Who First Reached the North Pole",
+    "era": "1908–1909",
+    "cover_queries": ["Robert Peary North Pole 1909 photograph", "SS Roosevelt Peary Arctic ship ice 1909"],
+    "expedition_queries": ["Robert Peary Matthew Henson North Pole 1909", "Frederick Cook Arctic expedition 1908", "SS Roosevelt ship Arctic ice Peary", "Peary sledge party Arctic dogs 1909", "Inuit guides Peary Arctic expedition 1909"],
+    "painting_queries": ["Arctic explorers dog sledges North Pole illustration", "polar ship frozen sea ice painting"],
+    "location_queries": ["High Arctic Ocean sea ice horizon", "Greenland northern icebergs frozen sea"],
+    "done": false
+  },
+  {
+    "id": "amundsen_northwest_1903",
+    "title_topic": "Amundsen and the Gjøa (1903–1906): The Tiny Herring Boat That Conquered the Northwest Passage",
+    "era": "1903–1906",
+    "cover_queries": ["Gjoa ship Roald Amundsen Arctic ice 1905", "Roald Amundsen Northwest Passage Gjoa photograph"],
+    "expedition_queries": ["Gjoa ship Roald Amundsen 1903 1906", "Roald Amundsen Gjoa Haven crew", "Gjoa ship Arctic winter harbor 1904", "Amundsen Netsilik Inuit King William Island", "Gjoa ship San Francisco 1906"],
+    "painting_queries": ["small wooden sloop Arctic icebergs painting", "Northwest Passage sailing ship ice painting"],
+    "location_queries": ["Northwest Passage Canadian Arctic sea ice", "Gjoa Haven Nunavut Arctic winter"],
+    "done": false
+  },
+  {
+    "id": "shackleton_nimrod_1907",
+    "title_topic": "Shackleton's Nimrod Expedition (1907–1909): Turning Back 97 Miles From the South Pole",
+    "era": "1907–1909",
+    "cover_queries": ["Nimrod ship Shackleton Antarctica 1908", "Ernest Shackleton Nimrod expedition Furthest South 1909"],
+    "expedition_queries": ["Nimrod expedition 1907 1909 Shackleton", "Cape Royds hut Shackleton Antarctica", "Arrol-Johnston motor car Antarctica 1908", "Ernest Shackleton Frank Wild Adams Marshall 1909", "Mount Erebus first ascent 1908 Nimrod"],
+    "painting_queries": ["Antarctic polar plateau explorers painting", "expedition ship Antarctic pack ice painting"],
+    "location_queries": ["Beardmore Glacier Antarctica mountains", "Cape Royds Ross Island Antarctica"],
+    "done": false
+  },
+  {
+    "id": "scott_discovery_1901",
+    "title_topic": "The Discovery Expedition (1901–1904): Scott, Shackleton, and the First Push Into Antarctica",
+    "era": "1901–1904",
+    "cover_queries": ["RRS Discovery ship Antarctica ice 1902", "Discovery expedition McMurdo Sound 1902"],
+    "expedition_queries": ["RRS Discovery Antarctic expedition 1901 1904", "Robert Falcon Scott Ernest Shackleton Edward Wilson 1902", "Hut Point McMurdo Sound Discovery expedition", "Discovery expedition hydrogen balloon Antarctica 1902", "RRS Discovery trapped winter ice Antarctica"],
+    "painting_queries": ["RRS Discovery ship Antarctic ice painting", "Edward Wilson Antarctic watercolor painting"],
+    "location_queries": ["McMurdo Sound frozen bay Antarctica", "Antarctic ice shelf twilight snow"],
+    "done": false
+  },
+  {
+    "id": "bering_1741",
+    "title_topic": "Vitus Bering's Last Voyage (1741): Shipwrecked on an Uninhabited Arctic Island",
+    "era": "1741–1742",
+    "cover_queries": ["Vitus Bering expedition St Peter ship painting", "18th century Russian sailing ship Bering Sea storm painting"],
+    "expedition_queries": ["Vitus Bering Great Northern Expedition 1741", "St Peter St Paul Kamchatka expedition Bering", "Bering Island Commander Islands shipwreck", "Georg Wilhelm Steller Bering expedition", "18th century packet boat Arctic exploration"],
+    "painting_queries": ["Vitus Bering shipwreck Commander Islands painting", "18th century sailing ship stormy North Pacific oil painting"],
+    "location_queries": ["Commander Islands Bering Sea foggy cliffs", "Kamchatka snowy volcanoes Pacific ocean"],
+    "done": false
+  },
+  {
+    "id": "general_slocum_1904",
+    "title_topic": "The Disaster of PS General Slocum (1904): New York's Forgotten Maritime Tragedy",
+    "era": "1904",
+    "cover_queries": ["PS General Slocum burning East River 1904 photograph", "PS General Slocum steamboat wreck 1904"],
+    "expedition_queries": ["PS General Slocum fire 1904 New York", "General Slocum wreck North Brother Island 1904", "PS General Slocum paddle steamer before fire", "East River New York 1904 steamboat", "Captain William Van Schaick General Slocum"],
+    "painting_queries": ["burning paddle steamboat river night illustration", "1900s steamship fire disaster painting"],
+    "location_queries": ["East River New York foggy water", "North Brother Island New York river"],
+    "done": false
+  },
+  {
+    "id": "morro_castle_1934",
+    "title_topic": "The Burning of SS Morro Castle (1934): Fire, Mystery, and Chaos Off New Jersey",
+    "era": "1934",
+    "cover_queries": ["SS Morro Castle burning Asbury Park 1934 photograph", "SS Morro Castle wreck beach 1934"],
+    "expedition_queries": ["SS Morro Castle fire 1934 New Jersey", "SS Morro Castle beached Asbury Park 1934", "SS Morro Castle ocean liner 1930 photograph", "Morro Castle survivors Coast Guard 1934", "Asbury Park Convention Hall Morro Castle 1934"],
+    "painting_queries": ["burning ocean liner storm night ocean painting", "shipwreck fire dark sea illustration"],
+    "location_queries": ["New Jersey Atlantic ocean storm clouds", "dark misty Atlantic surf beach"],
+    "done": false
+  },
+  {
+    "id": "carroll_deering_1921",
+    "title_topic": "The Ghost Ship Carroll A. Deering (1921): Found Grounded with Dinner Still on the Stove",
+    "era": "1921",
+    "cover_queries": ["Carroll A Deering schooner wreck Cape Hatteras 1921", "five masted schooner shipwreck storm painting"],
+    "expedition_queries": ["Carroll A Deering 1921 Diamond Shoals", "Carroll A Deering five-masted schooner photograph", "Cape Hatteras Lighthouse Outer Banks 1920s", "Coast Guard surfboat rescue 1920s North Carolina", "five-masted wooden schooner sails 1920"],
+    "painting_queries": ["ghost schooner grounded shoals storm painting", "sailing schooner Atlantic fog oil painting"],
+    "location_queries": ["Cape Hatteras stormy waves Outer Banks", "Atlantic ocean fog shoals dramatic waves"],
+    "done": false
+  },
+  {
+    "id": "waratah_1909",
+    "title_topic": "The Disappearance of SS Waratah (1909): Australia's Titanic That Vanished Without a Trace",
+    "era": "1909",
+    "cover_queries": ["SS Waratah steamship 1909 photograph", "ocean liner giant rogue wave storm painting"],
+    "expedition_queries": ["SS Waratah Blue Anchor Line 1908 1909", "Durban harbor steamships 1909 South Africa", "Cape Town ocean liner 1909 photograph", "Edwardian passenger steamship deck 1909", "Wild Coast South Africa stormy ocean"],
+    "painting_queries": ["steamship in giant rogue wave storm oil painting", "missing ocean liner dark stormy sea painting"],
+    "location_queries": ["Wild Coast South Africa dramatic stormy waves", "Indian Ocean massive dark storm swells"],
     "done": false
   }
 ]
