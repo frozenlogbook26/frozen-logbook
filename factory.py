@@ -1,3 +1,4 @@
+import gc
 import os
 import re
 import sys
@@ -12,6 +13,9 @@ from io import BytesIO
 
 import requests
 import numpy as np
+import cv2
+from scipy import signal
+from scipy.io import wavfile
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageFilter
 import edge_tts
 from google.oauth2.credentials import Credentials
@@ -20,7 +24,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
 # ================= КОНФИГ =================
-MODE = os.getenv("MODE", "test").strip().lower()  # "test" или "prod"
+MODE = os.getenv("MODE", "test").strip().lower()
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 YT_CLIENT_ID = os.environ["YT_CLIENT_ID"]
 YT_CLIENT_SECRET = os.environ["YT_CLIENT_SECRET"]
@@ -28,42 +32,37 @@ YT_REFRESH_TOKEN = os.environ["YT_REFRESH_TOKEN"]
 TG_BOT_TOKEN = os.environ["TG_BOT_TOKEN"]
 TG_CHAT_ID = os.environ["TG_CHAT_ID"]
 
-# Голос: en-US-AndrewMultilingualNeural (глубокий американский)
-# Альтернатива: en-GB-RyanNeural (британский BBC)
 VOICE_NAME = "en-US-AndrewMultilingualNeural"
 VOICE_RATE = "-7%"
 VOICE_PITCH = "-2Hz"
 
+FPS = 30
 CHAPTERS_COUNT = 2 if MODE == "test" else 10
-WORDS_PER_CHAPTER = 180 if MODE == "test" else 800
+WORDS_PER_CHAPTER = 180 if MODE == "test" else 780
 PRIVACY_STATUS = "unlisted" if MODE == "test" else "public"
 
 WORK_DIR = Path("work_build")
 TOPICS_FILE = Path("topics.json")
 WIKI_API = "https://commons.wikimedia.org/w/api.php"
-HEADERS = {
-    "User-Agent": "TheFrozenLogbookBot/2.0 (https://github.com/frozenlogbook26/frozen-logbook)"
-}
+HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.1 (https://github.com/frozenlogbook26/frozen-logbook)"}
 
-BAD_GLOBAL = [
-    "map", "chart", "diagram", "logo", "icon", "flag", "stamp", "seal",
-    "signature", "grave", "tomb", "memorial", "plaque", "book", "cover",
-    "page", "text", "newspaper", "letter", "document", "satellite", "nasa",
-    "modis", "landsat", "usgs", "esa", "aerial", "view from above", "orbit",
-    "tourist", "cruise", "helicopter", "airplane", "jet", "car", "road",
-    "building", "museum", "exhibition", "statue", "bust", "coin", "medal"
+BAD_TITLE_DESC = [
+    "map of", "locator", "chart", "diagram", "logo", "icon", "coat of arms", "flag of",
+    "stamp", "seal", "signature", "autograph", "plaque", "coin", "medal", "satellite",
+    "nasa", "modis", "landsat", "usgs", "esa", "view from above", "orbit", "helicopter",
+    "airplane", "jet", "highway", "airport", "parking", "tourist", "cruise ship",
+    "museum interior", "exhibition", "grave", "tombstone", "memorial", "statue", "bust",
+    "newspaper", "front page", "title page", "book cover", "manuscript", "certificate"
 ]
-BAD_MODERN_FOR_ARCHIVE = [
-    "2000", "2001", "2002", "2003", "2004", "2005", "2006", "2007", "2008",
-    "2009", "2010", "2011", "2012", "2013", "2014", "2015", "2016", "2017",
-    "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026",
-    "canon eos", "nikon d", "sony a7", "iphone", "gopro", "drone", "dji"
+BAD_FOR_COVER = [
+    "sketch", "pencil", "drawing", "line art", "diagram", "chart",
+    "portrait", "headshot", "face", "bust", "relic", "artifact"
 ]
-GOOD_ARCHIVE_HINTS = [
-    "18", "19", "engraving", "illustration", "painting", "expedition",
-    "ship", "crew", "portrait", "drawing", "lithograph", "woodcut",
-    "sketch", "sledge", "camp", "hut", "captain", "hms", "uss", "fram",
-    "belgica", "karluk", "terra nova", "aurora", "andree", "italia"
+BAD_MODERN_CAM = ["canon eos", "nikon d", "sony ilce", "sony a7", "iphone", "gopro", "drone", "dji"]
+GOOD_ARCHIVE = [
+    "18", "19", "painting", "oil on canvas", "expedition", "ship", "crew", "vessel",
+    "hms", "uss", "fram", "belgica", "karluk", "terra nova", "aurora", "andree",
+    "italia", "engraving", "lithograph", "photograph", "sledge", "camp", "hut", "iceberg"
 ]
 
 
@@ -79,45 +78,36 @@ def run_cmd(cmd, cwd=None):
     return res.stdout
 
 
-def get_duration(media_path: Path) -> float:
+def get_duration(path: Path) -> float:
     out = run_cmd([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", str(media_path)
+        "-of", "default=noprint_wrappers=1:nokey=1", str(path)
     ])
     return float(out.strip())
 
 
-def find_font(bold=True) -> str:
-    candidates = [
+def load_font(size: int, bold=True):
+    paths = [
         "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf" if bold
         else "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if bold
         else "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
     ]
-    for p in candidates:
+    for p in paths:
         if os.path.exists(p):
-            return p
-    return ""
-
-
-def load_font(size: int, bold=True):
-    path = find_font(bold=bold)
-    if path:
-        return ImageFont.truetype(path, size)
+            return ImageFont.truetype(p, size)
     return ImageFont.load_default()
 
 
-def format_ts_yt(seconds: float) -> str:
-    s = int(seconds)
+def format_ts_yt(sec: float) -> str:
+    s = int(sec)
     h, rem = divmod(s, 3600)
     m, sec = divmod(rem, 60)
-    if h > 0:
-        return f"{h}:{m:02d}:{sec:02d}"
-    return f"{m:02d}:{sec:02d}"
+    return f"{h}:{m:02d}:{sec:02d}" if h > 0 else f"{m:02d}:{sec:02d}"
 
 
-def format_ts_ass(seconds: float) -> str:
-    cs = max(0, int(round(seconds * 100)))
+def format_ts_ass(sec: float) -> str:
+    cs = max(0, int(round(sec * 100)))
     h, rem = divmod(cs, 360000)
     m, rem = divmod(rem, 6000)
     s, c = divmod(rem, 100)
@@ -137,35 +127,20 @@ def send_telegram(text: str):
 
 # ================= GEMINI API =================
 def pick_gemini_model() -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}"
-    r = requests.get(url, timeout=30)
+    r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}", timeout=30)
     r.raise_for_status()
-    models = r.json().get("models", [])
-    candidates = []
-    for m in models:
+    cands = []
+    for m in r.json().get("models", []):
         name = m.get("name", "").replace("models/", "")
-        methods = m.get("supportedGenerationMethods", [])
-        if "generateContent" not in methods:
+        if "generateContent" not in m.get("supportedGenerationMethods", []):
             continue
         low = name.lower()
-        if "flash" in low and "tts" not in low and "image" not in low and "audio" not in low:
-            score = 0
-            if "2.5-flash" in low:
-                score += 50
-            elif "2.0-flash" in low:
-                score += 40
-            elif "3" in low:
-                score += 60
-            if "lite" in low:
-                score -= 10
-            if "preview" in low or "exp" in low:
-                score -= 5
-            candidates.append((score, name))
-    if not candidates:
-        return "gemini-2.5-flash"
-    candidates.sort(key=lambda x: x[0], reverse=True)
-    chosen = candidates[0][1]
-    log(f"Selected Gemini model: {chosen}")
+        if "flash" in low and not any(x in low for x in ("tts", "image", "audio")):
+            sc = (60 if "3" in low else 50 if "2.5-flash" in low else 40 if "2.0-flash" in low else 10)
+            sc -= (10 if "lite" in low else 0) + (5 if ("preview" in low or "exp" in low) else 0)
+            cands.append((sc, name))
+    chosen = sorted(cands, reverse=True)[0][1] if cands else "gemini-2.5-flash"
+    log(f"Gemini model: {chosen}")
     return chosen
 
 
@@ -173,172 +148,154 @@ def call_gemini(model: str, prompt: str, temperature=0.75, max_tokens=4096) -> s
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": temperature,
-            "maxOutputTokens": max_tokens
-        }
+        "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}
     }
     for attempt in range(5):
         try:
             r = requests.post(url, json=payload, timeout=120)
             if r.status_code in (429, 500, 502, 503, 504):
-                wait = 8 * (attempt + 1)
-                log(f"Gemini HTTP {r.status_code}, retrying in {wait}s...")
-                time.sleep(wait)
+                time.sleep(8 * (attempt + 1))
                 continue
             r.raise_for_status()
-            data = r.json()
-            parts = data["candidates"][0]["content"]["parts"]
+            parts = r.json()["candidates"][0]["content"]["parts"]
             return "".join(p.get("text", "") for p in parts).strip()
         except Exception as e:
             if attempt == 4:
                 raise
-            log(f"Gemini error ({e}), retry {attempt + 1}...")
+            log(f"Gemini retry {attempt + 1}: {e}")
             time.sleep(6 * (attempt + 1))
-    raise RuntimeError("Gemini failed after retries")
+    raise RuntimeError("Gemini failed")
 
 
 def extract_json_block(text: str) -> dict:
-    cleaned = re.sub(r"^```(?:json)?\s*", "", text.strip(), flags=re.I)
-    cleaned = re.sub(r"\s*```$", "", cleaned.strip())
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.I)
     m = re.search(r"\{.*\}", cleaned, flags=re.S)
-    if m:
-        cleaned = m.group(0)
-    return json.loads(cleaned)
+    return json.loads(m.group(0) if m else cleaned)
 
 
 def generate_blueprint(model: str, topic: dict) -> dict:
-    prompt = f"""You are a master documentary writer for the YouTube channel "The Frozen Logbook" (calm, atmospheric, deeply gripping maritime & polar history documentaries).
-
+    prompt = f"""You are a master documentary producer for "The Frozen Logbook" (haunting, high-CTR polar & maritime history documentaries).
 Topic: {topic['title_topic']}
 Era: {topic['era']}
-Number of chapters: {CHAPTERS_COUNT}
+Chapters: {CHAPTERS_COUNT}
 
-Return STRICT VALID JSON ONLY (no markdown, no commentary) with this structure:
+Return STRICT VALID JSON ONLY:
 {{
-  "yt_title": "Compelling clickable documentary title under 85 chars (e.g. 'Trapped in the Polar Night: The Doomed Voyage of...')",
-  "cover_headline": "2 to 4 SHORT PUNCHY UPPERCASE WORDS for thumbnail (e.g. 'TRAPPED IN ICE')",
-  "yt_description_intro": "2 gripping paragraphs summarizing the expedition for YouTube description.",
-  "tags": ["12 relevant lowercase YouTube tags"],
+  "yt_title": "High-curiosity documentary title under 85 chars",
+  "cover_headline": "2 to 3 ULTRA-MYSTERIOUS HIGH-CTR UPPERCASE WORDS creating an irresistible curiosity gap. NEVER write generic phrases like 'TRAPPED IN ICE'. Use hooks like 'NOBODY RETURNED', '129 VANISHED', 'WHAT KILLED THEM?', 'FROZEN ALIVE', 'THE SILENT SHIP'.",
+  "cover_subtext": "Short haunting badge under 22 chars with year + hook (e.g. '{topic['era']} • NO SURVIVORS')",
+  "yt_description_intro": "2 gripping paragraphs summarizing the mystery of the expedition.",
+  "tags": ["12 lowercase YouTube tags"],
   "chapters": [
-    {{
-      "number": 1,
-      "title": "Short evocative chapter title (3-6 words, uppercase friendly)",
-      "focus": "2 sentences describing exact historical events, dates, ship details, and sensory atmosphere to cover in this chapter."
-    }}
+    {{"number": 1, "title": "Short evocative title (3-5 words)", "focus": "2 sentences of exact historical events, dates, and emotion."}}
   ]
 }}"""
-    raw = call_gemini(model, prompt, temperature=0.7, max_tokens=2048)
-    return extract_json_block(raw)
+    return extract_json_block(call_gemini(model, prompt, 0.75, 2048))
 
 
-def generate_chapter_script(model: str, topic: dict, chapter: dict, chap_num: int, total_chapters: int) -> str:
-    prompt = f"""Write Chapter {chap_num} of {total_chapters} for a cinematic, immersive English documentary on "{topic['title_topic']}" ({topic['era']}).
-
-Chapter title: {chapter['title']}
-Chapter focus: {chapter['focus']}
+def generate_chapter_paragraphs(model: str, topic: dict, chapter: dict, chap_num: int, total: int) -> list:
+    prompt = f"""Write Chapter {chap_num} of {total} for a haunting English documentary on "{topic['title_topic']}" ({topic['era']}).
+Chapter: {chapter['title']} — {chapter['focus']}
 
 STRICT RULES:
-1. Target length: around {WORDS_PER_CHAPTER} words.
-2. Write ONLY spoken narration prose. NO chapter headings, NO stage directions, NO brackets like [wind blows], NO markdown bold/italics, NO bullet points.
-3. Tone: atmospheric, calm, haunting, deeply human — like a high-end BBC / Frostpunk-style historical documentary narrated around a ship's cabin lantern.
-4. Use vivid sensory details (creaking hull timber, frost on iron rigging, kerosene smoke, cracking pressure ridges, exact dates, temperatures, crew names, logbook entries).
-5. Break into clean paragraphs of 2 to 4 sentences each (separated by blank lines) so the narrator breathes naturally.
-6. Vary sentence lengths — mix atmospheric longer sentences with short, punchy ones that hold retention."""
-
-    text = call_gemini(model, prompt, temperature=0.78, max_tokens=3000)
-    text = re.sub(r"\[.*?\]", "", text)
-    text = re.sub(r"[*_#>`]", "", text)
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if lines and ("chapter" in lines[0].lower() or chapter["title"].lower() in lines[0].lower()) and len(lines[0]) < 80:
-        lines = lines[1:]
-    return "\n\n".join(lines)
+1. Target length: ~{WORDS_PER_CHAPTER} words in clean paragraphs of 2-4 sentences separated by a blank line.
+2. Start EVERY paragraph with one exact mood tag matching its emotion:
+   [MOOD: mystery] (eerie silence, fog, polar night, strange clues)
+   [MOOD: tense] (cracking ice, storm, danger, ship crushed, starvation)
+   [MOOD: sad] (death, grief, frostbite, farewell letters, tragedy)
+   [MOOD: hopeful] (departure, courage, warmth of lantern, rescue, survival)
+3. Outside that starting tag, write ONLY spoken narration prose. NO headings, NO other brackets, NO markdown, NO lists.
+4. Use vivid sensory details (creaking hull, frost, kerosene smoke, dates, temperatures, crew names, logbooks)."""
+    text = call_gemini(model, prompt, 0.78, 3200)
+    result, cur_mood = [], "mystery"
+    for p in re.split(r"\n\s*\n", text):
+        p = p.strip()
+        if not p:
+            continue
+        m = re.match(r"^\s*\[MOOD\s*:\s*(sad|tense|mystery|hopeful)\]\s*", p, flags=re.I)
+        if m:
+            cur_mood = m.group(1).lower()
+            p = p[m.end():].strip()
+        p = re.sub(r"\s+", " ", re.sub(r"[*_#>`]", "", re.sub(r"\[.*?\]", "", p))).strip()
+        if len(p) < 20:
+            continue
+        if not result and ("chapter" in p.lower() or chapter["title"].lower() in p.lower()) and len(p) < 85:
+            continue
+        result.append((cur_mood, p))
+    return result or [("mystery", f"In {topic['era']}, the expedition vanished beyond the frozen horizon.")]
 
 
 # ================= WIKIMEDIA ПОИСК ФОТО =================
-def search_wikimedia(query: str, limit=20) -> list:
+def search_wikimedia(query: str, limit=30) -> list:
     params = {
-        "action": "query",
-        "format": "json",
-        "generator": "search",
-        "gsrsearch": f"filetype:bitmap {query}",
-        "gsrnamespace": 6,
-        "gsrlimit": limit,
-        "prop": "imageinfo",
-        "iiprop": "url|size|mime|extmetadata",
-        "iiurlwidth": 1920
+        "action": "query", "format": "json", "generator": "search",
+        "gsrsearch": f"filetype:bitmap {query}", "gsrnamespace": 6, "gsrlimit": limit,
+        "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1920
     }
     try:
         r = requests.get(WIKI_API, params=params, headers=HEADERS, timeout=25)
         r.raise_for_status()
-        pages = r.json().get("query", {}).get("pages", {})
-        return list(pages.values())
+        return list(r.json().get("query", {}).get("pages", {}).values())
     except Exception as e:
-        log(f"Wikimedia search error for '{query}': {e}")
+        log(f"Wikimedia error '{query}': {e}")
         return []
 
 
 def score_wiki_item(page: dict, kind: str) -> tuple:
     info_list = page.get("imageinfo", [])
     if not info_list:
-        return False, -999, "", ""
+        return False, -999, ""
     info = info_list[0]
-    mime = info.get("mime", "")
-    if mime not in ("image/jpeg", "image/png"):
-        return False, -999, "", ""
-
-    w = info.get("width", 0)
-    h = info.get("height", 0)
-    if w < 850 or h < 500:
-        return False, -999, "", ""
+    if info.get("mime") not in ("image/jpeg", "image/png"):
+        return False, -999, ""
+    w, h = info.get("width", 0), info.get("height", 0)
+    if w < 780 or h < 450:
+        return False, -999, ""
     ratio = w / max(h, 1)
-    if ratio < 1.15 or ratio > 2.45:
-        return False, -999, "", ""
+    if ratio < 1.05 or ratio > 2.55:
+        return False, -999, ""
 
     title = page.get("title", "").lower()
-    meta = info.get("extmetadata", {})
-    desc = re.sub(r"<[^>]+>", " ", meta.get("ImageDescription", {}).get("value", "")).lower()
-    cats = meta.get("Categories", {}).get("value", "").lower()
-    dt = meta.get("DateTimeOriginal", {}).get("value", "").lower()
-    blob = f"{title} {desc} {cats} {dt}"
+    desc = re.sub(r"<[^>]+>", " ", info.get("extmetadata", {}).get("ImageDescription", {}).get("value", "")).lower()
+    td = f"{title} {desc}"
+    if any(b in td for b in BAD_TITLE_DESC):
+        return False, -999, ""
 
-    for bad in BAD_GLOBAL:
-        if bad in blob:
-            return False, -999, "", ""
-
-    score = 0
-    if 1.35 <= ratio <= 1.95:
-        score += 20
-    if w >= 1400:
-        score += 15
-
-    if kind in ("cover", "archive"):
-        for mod in BAD_MODERN_FOR_ARCHIVE:
-            if mod in dt or mod in title:
-                return False, -999, "", ""
-        if any(hint in blob for hint in GOOD_ARCHIVE_HINTS):
-            score += 30
-        if kind == "cover":
-            if any(k in blob for k in ("ship", "ice", "hms", "uss", "fram", "belgica", "karluk", "expedition", "crew", "balloon", "airship")):
-                score += 35
+    sc = (22 if 1.30 <= ratio <= 1.95 else 0) + (18 if w >= 1400 else 10 if w >= 1000 else 0)
+    if kind == "cover":
+        if w < 900 or ratio < 1.15 or any(b in td for b in BAD_FOR_COVER):
+            return False, -999, ""
+        if any(k in td for k in ("oil", "painting", "storm", "ship", "ice", "arctic", "antarctic", "ocean", "sea", "expedition")):
+            sc += 40
+        if any(k in td for k in ("painting", "oil on canvas", "dark", "night", "fog")):
+            sc += 25
+    elif kind == "archive":
+        if any(c in td for c in BAD_MODERN_CAM) or re.search(r"\b20(1[0-9]|2[0-6])\b", title):
+            return False, -999, ""
+        if any(h_w in td for h_w in GOOD_ARCHIVE):
+            sc += 28
+        if any(k in td for k in ("painting", "oil", "photograph", "ship", "crew", "expedition")):
+            sc += 20
+        if "sketch" in td or "pencil" in td:
+            sc -= 15
     else:
-        if w < 1200:
-            return False, -999, "", ""
-        if any(k in blob for k in ("ice", "glacier", "arctic", "antarctic", "sea", "ocean", "snow", "storm", "fog", "fjord", "aurora", "winter", "ship")):
-            score += 25
+        if w < 1100:
+            return False, -999, ""
+        if any(k in td for k in ("ice", "glacier", "arctic", "antarctic", "sea", "ocean", "storm", "wave", "fog", "mist", "fjord", "cliff", "snow", "winter", "aurora", "ship", "dark", "nordic")):
+            sc += 30
+        if any(k in td for k in ("painting", "dramatic", "storm", "fog", "waves", "twilight", "night")):
+            sc += 15
+    return True, sc, info.get("thumburl") or info.get("url", "")
 
-    url = info.get("thumburl") or info.get("url", "")
-    return True, score, url, page.get("title", "")
 
-
-def download_image_checked(url: str, dest: Path) -> bool:
+def download_image(url: str, dest: Path) -> bool:
     try:
         r = requests.get(url, headers=HEADERS, timeout=25)
         r.raise_for_status()
         img = Image.open(BytesIO(r.content))
         img.load()
         img = img.convert("RGB")
-        if img.width < 800 or img.height < 480:
+        if img.width < 750 or img.height < 430:
             return False
         img.save(dest, "JPEG", quality=93)
         return True
@@ -346,492 +303,607 @@ def download_image_checked(url: str, dest: Path) -> bool:
         return False
 
 
+def cover_drama_score(path: Path) -> float:
+    arr = np.asarray(Image.open(path).convert("RGB").resize((320, 180)), dtype=np.float32) / 255.0
+    luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    mean_l, std_l = float(np.mean(luma)), float(np.std(luma))
+    dark_r = float(np.mean(luma < 0.35))
+    sat = float(np.mean(np.max(arr, axis=2) - np.min(arr, axis=2)))
+    sc = std_l * 120.0 + dark_r * 45.0 + sat * 40.0
+    if mean_l > 0.72:
+        sc -= 60.0
+    if mean_l < 0.08:
+        sc -= 30.0
+    return sc
+
+
 def collect_media(topic: dict, img_dir: Path) -> dict:
     img_dir.mkdir(parents=True, exist_ok=True)
     used_urls = set()
 
-    def gather(queries: list, kind: str, target_count: int) -> list:
-        candidates = []
+    def gather(queries: list, kind: str, target: int) -> list:
+        cands, seen = [], set()
         for q in queries:
-            pages = search_wikimedia(q, limit=20)
-            for p in pages:
-                ok, sc, url, title = score_wiki_item(p, kind)
-                if ok and url and url not in used_urls:
-                    candidates.append((sc, url, title))
-            time.sleep(0.4)
-        candidates.sort(key=lambda x: x[0], reverse=True)
+            for p in search_wikimedia(q, 30):
+                ok, sc, url = score_wiki_item(p, kind)
+                if ok and url and url not in used_urls and url not in seen:
+                    seen.add(url)
+                    cands.append((sc, url))
+            time.sleep(0.35)
+        cands.sort(reverse=True)
         saved = []
-        for sc, url, title in candidates:
-            if len(saved) >= target_count:
+        for sc, url in cands:
+            if len(saved) >= target:
                 break
-            if url in used_urls:
-                continue
-            out_path = img_dir / f"{kind}_{len(saved):03d}.jpg"
-            if download_image_checked(url, out_path):
+            out = img_dir / f"{kind}_{len(saved):03d}.jpg"
+            if download_image(url, out):
                 used_urls.add(url)
-                saved.append(out_path)
-                log(f"  [{kind}] saved {out_path.name} (score={sc})")
+                saved.append(out)
+                log(f"  [{kind}] {out.name} (sc={sc})")
         return saved
 
-    need_archive = 4 if MODE == "test" else 16
-    need_ambient = 6 if MODE == "test" else 24
+    need_arch = 7 if MODE == "test" else 26
+    need_amb = 4 if MODE == "test" else 14
 
-    cover_list = gather([topic["cover_query"]] + topic["archive_queries"][:2], "cover", 1)
-    archive_list = gather(
-        topic["archive_queries"] + ["polar expedition ship ice 19th century", "Arctic expedition photograph 1900"],
-        "archive",
-        need_archive
-    )
-    ambient_list = gather(
-        topic["ambient_queries"] + [
-            "Arctic pack ice sea fog",
-            "Antarctica glacier dramatic sky",
-            "stormy North Atlantic dark ocean",
-            "frozen fjord snow mist winter"
-        ],
-        "ambient",
-        need_ambient
-    )
+    cover_pool = gather([
+        topic["cover_query"] + " painting", topic["cover_query"],
+        "arctic ship ice oil painting storm", "sailing ship storm dark sea oil painting",
+        "iceberg ship polar ocean painting"
+    ], "cover", 5)
 
-    if not cover_list:
-        cover_list = archive_list[:1] or ambient_list[:1]
-    if not archive_list:
-        archive_list = ambient_list[:3]
-    if not ambient_list:
-        ambient_list = archive_list[:3]
+    archive_list = gather(topic["archive_queries"] + [
+        "arctic expedition oil painting ship ice", "19th century polar expedition ship ice",
+        "antarctic expedition photograph ship crew 1910", "whaling ship arctic ice painting",
+        "sailing ship sea storm painting 19th century", "wooden ship trapped pack ice photograph"
+    ], "archive", need_arch)
 
-    if not cover_list:
-        raise RuntimeError("Failed to download any valid images from Wikimedia!")
+    ambient_list = gather(topic["ambient_queries"] + [
+        "stormy north atlantic ocean waves dark clouds", "norway fjord dark winter fog cliffs",
+        "iceland dark ocean waves sea cliffs storm", "arctic sea ice twilight glacier mist",
+        "antarctica iceberg dramatic clouds dark sea", "wooden boat dark stormy sea winter"
+    ], "ambient", need_amb)
 
-    return {
-        "cover": cover_list[0],
-        "archive": archive_list,
-        "ambient": ambient_list
-    }
-
-
-# ================= СКАНДИНАВСКИЙ ЦВЕТОКОР =================
-def fit_crop_16_9(img: Image.Image, target_w: int, target_h: int) -> Image.Image:
-    src_ratio = img.width / img.height
-    dst_ratio = target_w / target_h
-    if src_ratio > dst_ratio:
-        new_h = target_h
-        new_w = int(round(new_h * src_ratio))
+    if cover_pool:
+        scored = sorted([(cover_drama_score(p), p) for p in cover_pool], reverse=True)
+        best_cover = scored[0][1]
+        log(f"Cover picked: {best_cover.name} (drama={scored[0][0]:.1f})")
     else:
-        new_w = target_w
-        new_h = int(round(new_w / src_ratio))
-    img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
-    left = (new_w - target_w) // 2
-    top = (new_h - target_h) // 2
-    return img.crop((left, top, left + target_w, top + target_h))
+        best_cover = (archive_list or ambient_list)[0]
+
+    archive_list = archive_list or ambient_list[:4]
+    ambient_list = ambient_list or archive_list[:4]
+    return {"cover": best_cover, "archive": archive_list, "ambient": ambient_list}
 
 
-def grade_nordic(src_path: Path, dst_path: Path, is_archive: bool, w=2240, h=1260):
-    img = Image.open(src_path).convert("RGB")
-    img = fit_crop_16_9(img, w, h)
+# ================= НОРДИЧЕСКИЙ ЦВЕТОКОР + КАРТОЧКИ =================
+def fit_crop(img: Image.Image, tw: int, th: int) -> Image.Image:
+    sr, dr = img.width / img.height, tw / th
+    nw, nh = (int(round(th * sr)), th) if sr > dr else (tw, int(round(tw / sr)))
+    img = img.resize((nw, nh), Image.Resampling.LANCZOS)
+    return img.crop(((nw - tw) // 2, (nh - th) // 2, (nw + tw) // 2, (nh + th) // 2))
 
+
+def grade_nordic(src: Path, dst: Path, is_archive: bool, w=2304, h=1296, drama_cover=False):
+    img = fit_crop(Image.open(src).convert("RGB"), w, h)
     if is_archive:
         img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=135, threshold=3))
-        img = ImageEnhance.Contrast(img).enhance(1.18)
+        img = ImageEnhance.Contrast(img).enhance(1.24 if drama_cover else 1.18)
+        img = ImageEnhance.Color(img).enhance(0.88 if drama_cover else 0.82)
     else:
-        img = img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=95, threshold=4))
-        img = ImageEnhance.Color(img).enhance(0.62)
-        img = ImageEnhance.Contrast(img).enhance(1.12)
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=105, threshold=4))
+        img = ImageEnhance.Color(img).enhance(0.56)
+        img = ImageEnhance.Contrast(img).enhance(1.18)
 
-    arr = np.asarray(img, dtype=np.float32) / 255.0
-    arr = np.clip(arr, 0.0, 1.0)
-    arr = arr * arr * (3.0 - 2.0 * arr) * 0.35 + arr * 0.65
+    arr = np.clip(np.asarray(img, dtype=np.float32) / 255.0, 0.0, 1.0)
+    sm = 0.45 if drama_cover else 0.35
+    arr = arr * arr * (3.0 - 2.0 * arr) * sm + arr * (1.0 - sm)
 
     luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
-    shadow_mask = np.clip(1.0 - luma * 1.4, 0.0, 1.0)
-    high_mask = np.clip((luma - 0.55) * 1.8, 0.0, 1.0)
+    sh = np.clip(1.0 - luma * 1.45, 0.0, 1.0)
+    hi = np.clip((luma - 0.58) * 1.9, 0.0, 1.0)
 
     if is_archive:
-        arr[:, :, 0] = arr[:, :, 0] - shadow_mask * 0.05 + high_mask * 0.03
-        arr[:, :, 1] = arr[:, :, 1] + shadow_mask * 0.01 + high_mask * 0.02
-        arr[:, :, 2] = arr[:, :, 2] + shadow_mask * 0.08 - high_mask * 0.02
+        arr[:, :, 0] += -sh * 0.07 + hi * 0.035
+        arr[:, :, 1] += -sh * 0.01 + hi * 0.020
+        arr[:, :, 2] += sh * 0.085 - hi * 0.015
     else:
-        arr[:, :, 0] = arr[:, :, 0] - shadow_mask * 0.07 - high_mask * 0.01
-        arr[:, :, 1] = arr[:, :, 1] + shadow_mask * 0.01 + high_mask * 0.01
-        arr[:, :, 2] = arr[:, :, 2] + shadow_mask * 0.09 + high_mask * 0.02
+        arr[:, :, 0] += -sh * 0.085 - hi * 0.010
+        arr[:, :, 1] += sh * 0.005 + hi * 0.005
+        arr[:, :, 2] += sh * 0.095 + hi * 0.020
 
-    arr = arr * 0.90
-
+    arr *= 0.84 if drama_cover else 0.88
     yy, xx = np.ogrid[:h, :w]
-    nx = (xx - w / 2.0) / (w / 2.0)
-    ny = (yy - h / 2.0) / (h / 2.0)
-    dist2 = nx * nx + ny * ny
-    vignette = np.clip(1.0 - 0.36 * dist2, 0.42, 1.0).astype(np.float32)
-    arr *= vignette[:, :, None]
+    d2 = ((xx - w / 2.0) / (w / 2.0)) ** 2 + ((yy - h / 2.0) / (h / 2.0)) ** 2
+    vig = np.clip(1.0 - (0.46 if drama_cover else 0.38) * d2, 0.34, 1.0).astype(np.float32)
+    arr *= vig[:, :, None]
 
-    out = np.clip(arr * 255.0, 0, 255).astype(np.uint8)
-    Image.fromarray(out).save(dst_path, "JPEG", quality=92)
+    grain = np.random.default_rng(42).normal(0.0, 0.012, (h, w, 1)).astype(np.float32)
+    out = (np.clip(arr + grain, 0.0, 1.0) * 255.0).astype(np.uint8)
+    Image.fromarray(out).save(dst, "JPEG", quality=92)
 
 
-def make_chapter_card(chapter_num: int, title: str, era: str, dst_path: Path):
-    w, h = 1920, 1080
+def make_chapter_card(num: int, title: str, era: str, dst: Path):
+    w, h = 2304, 1296
     yy = np.linspace(0, 1, h, dtype=np.float32)[:, None]
     xx = np.linspace(0, 1, w, dtype=np.float32)[None, :]
     rad = np.sqrt((xx - 0.5) ** 2 + (yy - 0.5) ** 2)
-    bg = np.zeros((h, w, 3), dtype=np.float32)
-    bg[:, :, 0] = np.clip(16 - rad * 12, 5, 25)
-    bg[:, :, 1] = np.clip(26 - rad * 16, 10, 38)
-    bg[:, :, 2] = np.clip(38 - rad * 22, 16, 52)
-    noise = np.random.normal(0, 2.2, (h, w, 1)).astype(np.float32)
-    bg = np.clip(bg + noise, 0, 255).astype(np.uint8)
+    bg = np.stack([
+        np.clip(14 - rad * 11, 4, 22),
+        np.clip(24 - rad * 16, 8, 34),
+        np.clip(36 - rad * 22, 14, 48)
+    ], axis=2)
+    bg = np.clip(bg + np.random.default_rng(num).normal(0, 2.4, (h, w, 1)), 0, 255).astype(np.uint8)
 
     img = Image.fromarray(bg)
     draw = ImageDraw.Draw(img)
-
     roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
-    num_str = roman[chapter_num - 1] if chapter_num <= len(roman) else str(chapter_num)
+    n_str = roman[num - 1] if num <= len(roman) else str(num)
 
-    f_sub = load_font(34, bold=False)
-    f_main = load_font(74, bold=True)
-    f_era = load_font(28, bold=False)
+    f_sub, f_main, f_era = load_font(40, False), load_font(86, True), load_font(32, False)
+    gold, ice = (242, 208, 107), (178, 200, 218)
 
-    gold = (242, 208, 107)
-    ice = (182, 202, 218)
-
-    top_txt = f"CHAPTER  {num_str}"
+    top_txt = f"CHAPTER  {n_str}"
     b1 = draw.textbbox((0, 0), top_txt, font=f_sub)
-    draw.text(((w - (b1[2] - b1[0])) // 2, 390), top_txt, font=f_sub, fill=ice)
-
-    draw.line([(w // 2 - 140, 455), (w // 2 + 140, 455)], fill=gold, width=2)
+    draw.text(((w - (b1[2] - b1[0])) // 2, 470), top_txt, font=f_sub, fill=ice)
+    draw.line([(w // 2 - 170, 545), (w // 2 + 170, 545)], fill=gold, width=3)
 
     main_txt = title.upper()
     b2 = draw.textbbox((0, 0), main_txt, font=f_main)
-    if (b2[2] - b2[0]) > 1650:
-        f_main = load_font(56, bold=True)
+    if (b2[2] - b2[0]) > 1880:
+        f_main = load_font(66, True)
         b2 = draw.textbbox((0, 0), main_txt, font=f_main)
-    draw.text(((w - (b2[2] - b2[0])) // 2, 490), main_txt, font=f_main, fill=gold)
+    draw.text(((w - (b2[2] - b2[0])) // 2, 588), main_txt, font=f_main, fill=gold)
 
     era_txt = f"THE FROZEN LOGBOOK  •  {era}"
     b3 = draw.textbbox((0, 0), era_txt, font=f_era)
-    draw.text(((w - (b3[2] - b3[0])) // 2, 620), era_txt, font=f_era, fill=(135, 155, 170))
+    draw.text(((w - (b3[2] - b3[0])) // 2, 742), era_txt, font=f_era, fill=(130, 152, 168))
+    img.save(dst, "JPEG", quality=93)
 
-    img.save(dst_path, "JPEG", quality=92)
 
-
-def make_thumbnail(cover_src: Path, headline: str, era: str, dst_path: Path):
+def make_thumbnail(cover_src: Path, headline: str, subtext: str, dst: Path):
     w, h = 1280, 720
-    tmp = dst_path.parent / "_cover_graded.jpg"
-    grade_nordic(cover_src, tmp, is_archive=True, w=w, h=h)
+    tmp = dst.parent / "_cover_graded.jpg"
+    grade_nordic(cover_src, tmp, is_archive=True, w=w, h=h, drama_cover=True)
     img = Image.open(tmp).convert("RGBA")
 
     grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gdraw = ImageDraw.Draw(grad)
+    gd = ImageDraw.Draw(grad)
     for y in range(h):
-        alpha = int(max(0, (y - h * 0.35) / (h * 0.65)) * 215)
-        gdraw.line([(0, y), (w, y)], fill=(6, 12, 18, alpha))
+        ab = int(max(0.0, (y - h * 0.30) / (h * 0.70)) ** 1.3 * 225)
+        at = int(max(0.0, (h * 0.28 - y) / (h * 0.28)) * 120)
+        gd.line([(0, y), (w, y)], fill=(5, 11, 18, max(ab, at)))
     img = Image.alpha_composite(img, grad).convert("RGB")
     draw = ImageDraw.Draw(img)
 
-    gold = (242, 208, 107)
-    draw.rectangle([(24, 24), (w - 24, h - 24)], outline=gold, width=3)
+    gold, ivory = (244, 206, 98), (242, 244, 246)
+    draw.rectangle([(28, 28), (w - 28, h - 28)], outline=(185, 158, 86), width=2)
 
-    f_era = load_font(38, bold=True)
-    era_box = draw.textbbox((0, 0), era, font=f_era)
-    ew = era_box[2] - era_box[0]
-    draw.rectangle([(54, 52), (54 + ew + 34, 112)], fill=(12, 22, 32))
-    draw.rectangle([(54, 52), (54 + ew + 34, 112)], outline=gold, width=2)
-    draw.text((71, 60), era, font=f_era, fill=gold)
+    badge = subtext.upper().strip()[:26]
+    fb = load_font(34, True)
+    bb = draw.textbbox((0, 0), badge, font=fb)
+    bx, by, bw = 66, 62, bb[2] - bb[0]
+    draw.rectangle([(bx, by), (bx + bw + 34, by + 56)], fill=(10, 18, 28), outline=gold, width=2)
+    draw.text((bx + 17, by + 9), badge, font=fb, fill=gold)
 
-    words = headline.upper().split()
+    words = headline.upper().strip().split()
     if len(words) >= 3:
         mid = len(words) // 2
         lines = [" ".join(words[:mid]), " ".join(words[mid:])]
+    elif len(words) == 2 and (len(words[0]) + len(words[1])) > 12:
+        lines = [words[0], words[1]]
     else:
         lines = [" ".join(words)]
 
-    f_big = load_font(104 if len(lines) == 1 else 92, bold=True)
-    y_start = h - 185 if len(lines) == 1 else h - 255
-    for idx, line in enumerate(lines):
-        y = y_start + idx * 102
-        for ox, oy in [(-4, 4), (4, 4), (0, 6), (-3, -3), (3, -3)]:
-            draw.text((62 + ox, y + oy), line, font=f_big, fill=(5, 10, 15))
-        draw.text((62, y), line, font=f_big, fill=gold if idx == 0 else (245, 245, 240))
+    f_big = load_font(104 if len(lines) == 1 else 90, True)
+    if max(draw.textbbox((0, 0), ln, font=f_big)[2] for ln in lines) > 1060:
+        f_big = load_font(76, True)
 
-    img.save(dst_path, "JPEG", quality=92)
+    lh = 98 if len(lines) == 2 else 108
+    y0 = h - 76 - len(lines) * lh
+    for i, line in enumerate(lines):
+        y = y0 + i * lh
+        for ox, oy in [(-5, 5), (5, 5), (0, 8), (-4, -3), (4, -3), (0, 4)]:
+            draw.text((66 + ox, y + oy), line, font=f_big, fill=(4, 8, 13))
+        draw.text((66, y), line, font=f_big, fill=gold if i == 0 else ivory)
+    img.save(dst, "JPEG", quality=93)
+
+
+# ================= АДАПТИВНАЯ МУЗЫКА + "УУУУУХХХХ" + ВЕТЕР =================
+def build_reverb_ir(sr: int, dur=2.0) -> tuple:
+    n = int(sr * dur)
+    env = np.exp(-np.linspace(0, dur, n, dtype=np.float32) * 3.1)
+    rng = np.random.default_rng(777)
+    sos = signal.butter(2, 1600 / (sr / 2.0), btype="low", output="sos")
+    out = []
+    for _ in range(2):
+        ir = signal.sosfilt(sos, rng.normal(0, 1, n).astype(np.float32) * env).astype(np.float32)
+        out.append(ir / (np.sqrt(np.sum(ir ** 2)) + 1e-8))
+    return out[0], out[1]
+
+
+def synth_whoosh_swell(sr: int, dur=4.6) -> tuple:
+    n = int(sr * dur)
+    t = np.linspace(0, dur, n, dtype=np.float32)
+    pt = 1.9
+    env = np.where(t < pt, (t / pt) ** 1.7, np.exp(-((t - pt) / 1.15) ** 1.4)).astype(np.float32)
+    freq = 38.0 + 28.0 * np.exp(-((t - pt) / 1.1) ** 2)
+    ph = 2.0 * np.pi * np.cumsum(freq) / sr
+    sub = (np.sin(ph) * 0.65 + np.sin(2.0 * ph) * 0.22) * env
+
+    wn = np.random.default_rng(101).normal(0, 1, n).astype(np.float32)
+    w_lo = signal.sosfilt(signal.butter(3, 240 / (sr / 2.0), btype="low", output="sos"), wn).astype(np.float32)
+    w_mid = signal.sosfilt(signal.butter(3, [220 / (sr / 2.0), 820 / (sr / 2.0)], btype="band", output="sos"), wn).astype(np.float32)
+    pmask = np.exp(-((t - pt) / 0.75) ** 2).astype(np.float32)
+    wl = (w_lo * 1.4 + w_mid * 2.2 * pmask) * env
+    wr = np.roll(wl, int(sr * 0.018))
+    shim = (np.sin(2 * np.pi * 110.0 * t) * 0.14 + np.sin(2 * np.pi * 164.81 * t) * 0.09) * (env ** 1.3)
+    return ((sub + wl * 0.55 + shim) * 0.42).astype(np.float32), ((sub + wr * 0.55 + shim * 0.95) * 0.42).astype(np.float32)
+
+
+def synth_mood_segment(mood: str, dur: float, sr: int, seed: int) -> tuple:
+    n = max(1, int(round(dur * sr)))
+    t = np.linspace(0, dur, n, dtype=np.float32)
+    rng = np.random.default_rng(seed)
+    MOODS = {
+        "sad": ([(73.42, 146.83, 174.61, 220.0), (58.27, 116.54, 174.61, 220.0), (98.0, 146.83, 174.61, 233.08), (55.0, 110.0, 146.83, 220.0)],
+                [293.66, 329.63, 349.23, 440.0, 523.25, 587.33], 620.0, 6.5, (3.2, 5.2), 0.0),
+        "tense": ([(65.41, 130.81, 155.56, 196.0), (69.3, 138.59, 164.81, 207.65), (61.74, 123.47, 146.83, 185.0), (65.41, 130.81, 155.56, 196.0)],
+                  [261.63, 277.18, 311.13, 392.0, 415.3], 500.0, 5.5, (3.8, 6.2), 0.28),
+        "mystery": ([(55.0, 110.0, 164.81, 246.94), (87.31, 130.81, 164.81, 220.0), (82.41, 123.47, 164.81, 246.94), (73.42, 110.0, 164.81, 220.0)],
+                    [329.63, 392.0, 440.0, 493.88, 587.33, 659.25], 680.0, 7.0, (2.8, 4.8), 0.0),
+        "hopeful": ([(82.41, 123.47, 196.0, 246.94), (65.41, 130.81, 196.0, 246.94), (98.0, 146.83, 196.0, 246.94), (73.42, 146.83, 196.0, 220.0)],
+                    [392.0, 440.0, 493.88, 587.33, 659.25, 783.99], 840.0, 6.0, (2.2, 3.8), 0.0)
+    }
+    chords, p_notes, lpf, step_s, p_gap, pulse = MOODS.get(mood, MOODS["mystery"])
+    pad_l, pad_r = np.zeros(n, dtype=np.float32), np.zeros(n, dtype=np.float32)
+
+    pos, ci = 0.0, 0
+    while pos < dur:
+        sl = min(step_s + 1.8, dur - pos)
+        if sl < 0.3:
+            break
+        i0 = int(pos * sr)
+        ml = min(int(sl * sr), n - i0)
+        tt = np.linspace(0, ml / sr, ml, dtype=np.float32)
+        fd = min(int(1.4 * sr), ml // 2)
+        env = np.ones(ml, dtype=np.float32)
+        if fd > 0:
+            env[:fd], env[-fd:] = np.linspace(0, 1, fd, dtype=np.float32), np.linspace(1, 0, fd, dtype=np.float32)
+        vib = 1.0 + 0.0018 * np.sin(2.0 * np.pi * 0.22 * tt)
+        cvib = np.cumsum(vib) / sr
+        s_l, s_r = np.zeros(ml, dtype=np.float32), np.zeros(ml, dtype=np.float32)
+        for k, f0 in enumerate(chords[ci % len(chords)]):
+            wa = 0.34 if k == 0 else 0.22
+            pl, pr = 2.0 * np.pi * (f0 - 0.18) * cvib, 2.0 * np.pi * (f0 + 0.18) * cvib
+            s_l += wa * (np.sin(pl) + 0.42 * np.sin(2 * pl) + 0.18 * np.sin(3 * pl) + 0.07 * np.sin(4 * pl))
+            s_r += wa * (np.sin(pr) + 0.42 * np.sin(2 * pr) + 0.18 * np.sin(3 * pr) + 0.07 * np.sin(4 * pr))
+        pad_l[i0:i0 + ml] += s_l * env
+        pad_r[i0:i0 + ml] += s_r * env
+        pos += step_s
+        ci += 1
+
+    if pulse > 0:
+        pe = 1.0 - pulse * (0.5 + 0.5 * np.sin(2.0 * np.pi * 0.55 * t))
+        pad_l *= pe
+        pad_r *= pe
+
+    sos_pad = signal.butter(3, lpf / (sr / 2.0), btype="low", output="sos")
+    pad_l = signal.sosfilt(sos_pad, pad_l).astype(np.float32)
+    pad_r = signal.sosfilt(sos_pad, pad_r).astype(np.float32)
+
+    pn_l, pn_r = np.zeros(n, dtype=np.float32), np.zeros(n, dtype=np.float32)
+    ppos = float(rng.uniform(0.6, 1.8))
+    while ppos < dur - 0.8:
+        nf = float(rng.choice(p_notes))
+        i0 = int(ppos * sr)
+        ml = min(int(min(3.4, dur - ppos) * sr), n - i0)
+        tt = np.linspace(0, ml / sr, ml, dtype=np.float32)
+        nev = (np.minimum(tt / 0.038, 1.0) * np.exp(-tt * 1.45)).astype(np.float32)
+        wv = (np.sin(2 * np.pi * nf * tt) * 0.65 + np.sin(4 * np.pi * nf * tt) * 0.24 * np.exp(-tt * 2.8)) * nev * 0.30
+        pan = float(rng.uniform(0.28, 0.72))
+        pn_l[i0:i0 + ml] += wv * (1.0 - pan)
+        pn_r[i0:i0 + ml] += wv * pan
+        ppos += float(rng.uniform(p_gap[0], p_gap[1]))
+
+    sos_p = signal.butter(2, 1350 / (sr / 2.0), btype="low", output="sos")
+    pn_l = signal.sosfilt(sos_p, pn_l).astype(np.float32)
+    pn_r = signal.sosfilt(sos_p, pn_r).astype(np.float32)
+    return pad_l * 0.42 + pn_l * 0.85, pad_r * 0.42 + pn_r * 0.85
+
+
+def build_soundscape(total_dur: float, card_dur: float, mood_tl: list, out_wav: Path, chap_idx: int):
+    sr = 24000
+    n = int(round(total_dur * sr))
+    mix_l, mix_r = np.zeros(n, dtype=np.float32), np.zeros(n, dtype=np.float32)
+
+    merged = []
+    for st, en, md in mood_tl:
+        if merged and merged[-1][2] == md:
+            merged[-1] = (merged[-1][0], en, md)
+        else:
+            merged.append((st, en, md))
+
+    xf = 2.4
+    for idx, (st, en, md) in enumerate(merged):
+        s0 = max(card_dur - 1.2, st - (xf * 0.5 if idx > 0 else 0.0))
+        s1 = min(total_dur, en + (xf * 0.5 if idx < len(merged) - 1 else 1.5))
+        if s1 - s0 < 0.5:
+            continue
+        sl, sr_c = synth_mood_segment(md, s1 - s0, sr, chap_idx * 100 + idx)
+        i0 = int(s0 * sr)
+        ml = min(len(sl), n - i0)
+        sl, sr_c = sl[:ml], sr_c[:ml]
+        fd = min(int(xf * sr), ml // 2)
+        env = np.ones(ml, dtype=np.float32)
+        if fd > 0:
+            env[:fd], env[-fd:] = np.linspace(0, 1, fd, dtype=np.float32), np.linspace(1, 0, fd, dtype=np.float32)
+        mix_l[i0:i0 + ml] += sl * env
+        mix_r[i0:i0 + ml] += sr_c * env
+
+    irl, irr = build_reverb_ir(sr, 2.0)
+    ml_f = mix_l * 0.52 + signal.oaconvolve(mix_l, irl, mode="full")[:n].astype(np.float32) * 0.48
+    mr_f = mix_r * 0.52 + signal.oaconvolve(mix_r, irr, mode="full")[:n].astype(np.float32) * 0.48
+    pk = max(float(np.max(np.abs(ml_f))), float(np.max(np.abs(mr_f))), 1e-6)
+    ml_f, mr_f = ml_f / pk * 0.24, mr_f / pk * 0.24
+
+    whl, whr = synth_whoosh_swell(sr, min(4.6, card_dur + 0.3))
+    wn = min(len(whl), n)
+    ml_f[:wn] += whl[:wn]
+    mr_f[:wn] += whr[:wn]
+
+    rng = np.random.default_rng(chap_idx + 500)
+    t = np.linspace(0, total_dur, n, dtype=np.float32)
+    sos_w = signal.butter(3, [48 / (sr / 2.0), 330 / (sr / 2.0)], btype="band", output="sos")
+    gust = (0.62 + 0.24 * np.sin(2 * np.pi * 0.11 * t) + 0.14 * np.sin(2 * np.pi * 0.067 * t + 1.2)).astype(np.float32)
+    wl = signal.sosfilt(sos_w, rng.normal(0, 1, n).astype(np.float32)).astype(np.float32)
+    wr = signal.sosfilt(sos_w, rng.normal(0, 1, n).astype(np.float32)).astype(np.float32)
+    wl = wl / (np.std(wl) + 1e-6) * 0.048 * gust
+    wr = wr / (np.std(wr) + 1e-6) * 0.048 * gust
+
+    fl, fr = np.clip(ml_f + wl, -0.95, 0.95), np.clip(mr_f + wr, -0.95, 0.95)
+    fe = min(int(1.2 * sr), n // 4)
+    fl[:fe] *= np.linspace(0, 1, fe, dtype=np.float32)
+    fr[:fe] *= np.linspace(0, 1, fe, dtype=np.float32)
+    fl[-fe:] *= np.linspace(1, 0, fe, dtype=np.float32)
+    fr[-fe:] *= np.linspace(1, 0, fe, dtype=np.float32)
+    wavfile.write(str(out_wav), sr, (np.stack([fl, fr], axis=1) * 32767.0).astype(np.int16))
 
 
 # ================= ОЗВУЧКА + ЖЁЛТЫЕ СУБТИТРЫ =================
 async def synth_paragraph_tts(text: str, mp3_path: Path) -> list:
     kwargs = {"text": text, "voice": VOICE_NAME, "rate": VOICE_RATE, "pitch": VOICE_PITCH}
-    sig = inspect.signature(edge_tts.Communicate.__init__)
-    if "boundary" in sig.parameters:
+    if "boundary" in inspect.signature(edge_tts.Communicate.__init__).parameters:
         kwargs["boundary"] = "WordBoundary"
 
-    word_events = []
-    sent_events = []
-
+    we, se = [], []
     for attempt in range(4):
         try:
-            word_events.clear()
-            sent_events.clear()
+            we.clear()
+            se.clear()
             comm = edge_tts.Communicate(**kwargs)
             with open(mp3_path, "wb") as f:
-                async for chunk in comm.stream():
-                    ctype = chunk.get("type")
-                    if ctype == "audio":
-                        f.write(chunk["data"])
-                    elif ctype == "WordBoundary":
-                        st = chunk["offset"] / 10_000_000.0
-                        du = chunk["duration"] / 10_000_000.0
-                        word_events.append((st, st + du, chunk["text"]))
-                    elif ctype == "SentenceBoundary":
-                        st = chunk["offset"] / 10_000_000.0
-                        du = chunk["duration"] / 10_000_000.0
-                        sent_events.append((st, st + du, chunk["text"]))
+                async for ch in comm.stream():
+                    tp = ch.get("type")
+                    if tp == "audio":
+                        f.write(ch["data"])
+                    elif tp == "WordBoundary":
+                        st = ch["offset"] / 1e7
+                        we.append((st, st + ch["duration"] / 1e7, ch["text"]))
+                    elif tp == "SentenceBoundary":
+                        st = ch["offset"] / 1e7
+                        se.append((st, st + ch["duration"] / 1e7, ch["text"]))
             if mp3_path.exists() and mp3_path.stat().st_size > 1000:
                 break
         except Exception as e:
             if attempt == 3:
                 raise
-            log(f"edge-tts retry {attempt + 1}: {e}")
             await asyncio.sleep(3 * (attempt + 1))
 
-    if word_events:
-        blocks = []
-        chunk_words = []
-        chunk_start = None
-        chunk_end = 0.0
-        for st, en, w in word_events:
-            if chunk_start is None:
-                chunk_start = st
-            chunk_words.append(w)
-            chunk_end = max(en, st + 0.15)
-            end_punct = w.endswith((".", "!", "?", ";", ",")) and len(chunk_words) >= 5
-            if len(chunk_words) >= 8 or end_punct:
-                blocks.append((chunk_start, chunk_end, " ".join(chunk_words)))
-                chunk_words = []
-                chunk_start = None
-        if chunk_words and chunk_start is not None:
-            blocks.append((chunk_start, chunk_end, " ".join(chunk_words)))
+    if we:
+        blocks, cw, cs, ce = [], [], None, 0.0
+        for st, en, w in we:
+            if cs is None:
+                cs = st
+            cw.append(w)
+            ce = max(en, st + 0.15)
+            if len(cw) >= 8 or (w.endswith((".", "!", "?", ";", ",")) and len(cw) >= 5):
+                blocks.append((cs, ce, " ".join(cw)))
+                cw, cs = [], None
+        if cw and cs is not None:
+            blocks.append((cs, ce, " ".join(cw)))
         return blocks
-
-    if sent_events:
-        return sent_events
-
+    if se:
+        return se
     dur = get_duration(mp3_path)
     words = text.split()
-    step = 8
-    parts = [" ".join(words[i:i + step]) for i in range(0, len(words), step)]
-    if not parts:
-        return []
+    parts = [" ".join(words[i:i + 8]) for i in range(0, len(words), 8)] or [text]
     slot = dur / len(parts)
     return [(i * slot, (i + 1) * slot, p) for i, p in enumerate(parts)]
 
 
-def build_chapter_audio_and_subs(script_text: str, chap_dir: Path, card_dur: float) -> tuple:
-    paragraphs = [p.strip() for p in script_text.split("\n\n") if p.strip()]
+def build_chapter_audio_and_subs(paragraphs: list, chap_dir: Path, card_dur: float, chap_idx: int) -> tuple:
     pause_sec = 0.95
     pause_wav = chap_dir / "pause.wav"
-    run_cmd([
-        "ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-        "-t", str(pause_sec), "-c:a", "pcm_s16le", str(pause_wav)
-    ])
+    run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", str(pause_sec), "-c:a", "pcm_s16le", str(pause_wav)])
 
     concat_list = chap_dir / "voice_concat.txt"
-    all_subs = []
-    cursor = card_dur
+    all_subs, mood_tl, cursor = [], [], card_dur
 
     with open(concat_list, "w", encoding="utf-8") as cf:
-        for idx, para in enumerate(paragraphs):
-            raw_mp3 = chap_dir / f"p_{idx:03d}.mp3"
-            wav_p = chap_dir / f"p_{idx:03d}.wav"
+        for idx, (mood, para) in enumerate(paragraphs):
+            raw_mp3, wav_p = chap_dir / f"p_{idx:03d}.mp3", chap_dir / f"p_{idx:03d}.wav"
             events = asyncio.run(synth_paragraph_tts(para, raw_mp3))
-            run_cmd([
-                "ffmpeg", "-y", "-i", str(raw_mp3),
-                "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(wav_p)
-            ])
+            run_cmd(["ffmpeg", "-y", "-i", str(raw_mp3), "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(wav_p)])
             dur = get_duration(wav_p)
             for st, en, txt in events:
-                clean_txt = txt.replace("\n", " ").replace("\r", " ").replace("{", "").replace("}", "").strip()
-                if clean_txt:
-                    all_subs.append((cursor + st, cursor + min(en, dur), clean_txt))
+                clean = txt.replace("\n", " ").replace("\r", " ").replace("{", "").replace("}", "").strip()
+                if clean:
+                    all_subs.append((cursor + st, cursor + min(en, dur), clean))
+            mood_tl.append((cursor, cursor + dur + pause_sec, mood))
             cf.write(f"file '{wav_p.name}'\n")
             cursor += dur
             if idx < len(paragraphs) - 1:
                 cf.write(f"file '{pause_wav.name}'\n")
                 cursor += pause_sec
 
-    raw_voice = chap_dir / "voice_raw.wav"
-    master_voice = chap_dir / "voice_master.wav"
-    run_cmd([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", str(concat_list.name), "-c", "copy", str(raw_voice.name)
-    ], cwd=chap_dir)
+    raw_voice, master_voice = chap_dir / "voice_raw.wav", chap_dir / "voice_master.wav"
+    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", raw_voice.parent.joinpath("voice_concat.txt").name, "-c", "copy", raw_voice.name], cwd=chap_dir)
+    af = "equalizer=f=120:t=q:w=1.2:g=3.5,equalizer=f=6500:t=q:w=1.5:g=-3.0,acompressor=threshold=-18dB:ratio=2.4:attack=15:release=160,loudnorm=I=-16:TP=-1.5:LRA=11"
+    run_cmd(["ffmpeg", "-y", "-i", raw_voice.name, "-af", af, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", master_voice.name], cwd=chap_dir)
 
-    af = (
-        "equalizer=f=120:t=q:w=1.2:g=3.5,"
-        "equalizer=f=6500:t=q:w=1.5:g=-3.0,"
-        "acompressor=threshold=-18dB:ratio=2.4:attack=15:release=160,"
-        "loudnorm=I=-16:TP=-1.5:LRA=11"
-    )
+    total_dur = card_dur + get_duration(master_voice) + 2.2
+    sc_wav = chap_dir / "soundscape.wav"
+    log(f"Chapter {chap_idx}: composing adaptive music ({len(mood_tl)} mood blocks) + whoosh...")
+    build_soundscape(total_dur, card_dur, mood_tl, sc_wav, chap_idx)
+
+    mixed_m4a = chap_dir / "chapter_audio.m4a"
+    d_ms = int(card_dur * 1000)
     run_cmd([
-        "ffmpeg", "-y", "-i", str(raw_voice.name),
-        "-af", af, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(master_voice.name)
+        "ffmpeg", "-y", "-i", master_voice.name, "-i", sc_wav.name,
+        "-filter_complex", f"[0:a]adelay={d_ms}|{d_ms},apad=whole_dur={total_dur:.3f}[v];[1:a]aresample=48000[bg];[v][bg]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]",
+        "-map", "[aout]", "-t", f"{total_dur:.3f}", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", mixed_m4a.name
     ], cwd=chap_dir)
 
     ass_path = chap_dir / "subs.ass"
-    ass_header = """[Script Info]
-ScriptType: v4.00+
-PlayResX: 1920
-PlayResY: 1080
-WrapStyle: 0
-
-[V4+ Styles]
-Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Liberation Serif,48,&H006BD0F2,&H006BD0F2,&H00101418,&H88000000,1,0,0,0,100,100,0.5,0,1,2.6,1.8,2,140,140,68,1
-
-[Events]
-Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-"""
+    ass_hdr = (
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 0\n\n"
+        "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        "Style: Default,Liberation Serif,48,&H006BD0F2,&H006BD0F2,&H00101418,&H88000000,1,0,0,0,100,100,0.5,0,1,2.6,1.8,2,140,140,68,1\n\n"
+        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
     with open(ass_path, "w", encoding="utf-8") as sf:
-        sf.write(ass_header)
+        sf.write(ass_hdr)
         for st, en, txt in all_subs:
-            if en <= st + 0.05:
-                en = st + 0.4
-            sf.write(f"Dialogue: 0,{format_ts_ass(st)},{format_ts_ass(en)},Default,,0,0,0,,{txt}\n")
-
-    voice_dur = get_duration(master_voice)
-    return master_voice, ass_path, voice_dur
+            sf.write(f"Dialogue: 0,{format_ts_ass(st)},{format_ts_ass(max(en, st + 0.4))},Default,,0,0,0,,{txt}\n")
+    return mixed_m4a, ass_path, total_dur
 
 
-# ================= РЕНДЕР СЦЕН И ГЛАВ =================
-def render_motion_clip(img_path: Path, dur: float, motion: str, out_mp4: Path):
-    fps = 24
-    frames = max(24, int(round(dur * fps)))
-    fade_out_st = max(0.2, dur - 0.85)
-
-    if motion == "pan_right":
-        vf = f"crop=1920:1080:x='(in_w-1920)*min(t/{dur:.3f},1)':y='(in_h-1080)/2'"
-        inp = ["-loop", "1", "-framerate", str(fps), "-i", str(img_path), "-t", f"{dur:.3f}"]
-    elif motion == "pan_left":
-        vf = f"crop=1920:1080:x='(in_w-1920)*max(1-t/{dur:.3f},0)':y='(in_h-1080)/2'"
-        inp = ["-loop", "1", "-framerate", str(fps), "-i", str(img_path), "-t", f"{dur:.3f}"]
-    elif motion == "pan_down":
-        vf = f"crop=1920:1080:x='(in_w-1920)/2':y='(in_h-1080)*min(t/{dur:.3f},1)'"
-        inp = ["-loop", "1", "-framerate", str(fps), "-i", str(img_path), "-t", f"{dur:.3f}"]
-    elif motion == "zoom_in":
-        vf = (
-            f"scale=1920:1080,"
-            f"zoompan=z='min(1.0+0.10*on/{frames},1.10)':"
-            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1920x1080:fps={fps}"
-        )
-        inp = ["-i", str(img_path)]
-    else:
-        vf = (
-            f"scale=1920:1080,"
-            f"zoompan=z='max(1.10-0.10*on/{frames},1.0)':"
-            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s=1920x1080:fps={fps}"
-        )
-        inp = ["-i", str(img_path)]
-
-    full_vf = f"{vf},fade=t=in:st=0:d=0.85,fade=t=out:st={fade_out_st:.3f}:d=0.85,fps={fps},format=yuv420p"
-    run_cmd([
-        "ffmpeg", "-y", *inp,
-        "-vf", full_vf,
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "19",
-        "-video_track_timescale", "24000",
-        "-an", str(out_mp4)
-    ])
+# ================= ПЛАВНАЯ КАМЕРА 30 FPS В ОДИН ПРОХОД =================
+def warp_frame(img_bgr: np.ndarray, zoom: float, px: float, py: float) -> np.ndarray:
+    sh, sw = img_bgr.shape[:2]
+    ow, oh = 1920, 1080
+    sc = (ow / float(sw)) * zoom
+    dx, dy = max(0.0, (sw * sc - ow) * 0.5), max(0.0, (sh * sc - oh) * 0.5)
+    tx, ty = (ow - sw * sc) * 0.5 - px * dx, (oh - sh * sc) * 0.5 - py * dy
+    mat = np.array([[sc, 0.0, tx], [0.0, sc, ty]], dtype=np.float32)
+    return cv2.warpAffine(img_bgr, mat, (ow, oh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
 
 
-def render_chapter(
-    chap_idx: int,
-    chap_title: str,
-    era: str,
-    script_text: str,
-    image_cycle: list,
-    cycle_offset: int,
-    work_dir: Path
-) -> tuple:
+def motion_at(mot: str, u: float) -> tuple:
+    if mot == "zoom_in":
+        return 1.02 + 0.10 * u, 0.0, 0.0
+    if mot == "zoom_out":
+        return 1.12 - 0.10 * u, 0.0, 0.0
+    if mot == "pan_up":
+        return 1.09 + 0.04 * u, 0.0, 0.85 - 1.70 * u
+    if mot == "pan_down":
+        return 1.09 + 0.04 * u, 0.0, -0.85 + 1.70 * u
+    if mot == "pan_right":
+        return 1.09 + 0.04 * u, -0.85 + 1.70 * u, 0.0
+    return 1.09 + 0.04 * u, 0.85 - 1.70 * u, 0.0
+
+
+def render_chapter(chap_idx: int, title: str, era: str, paragraphs: list, img_cycle: list, offset: int, work_dir: Path) -> tuple:
     chap_dir = work_dir / f"chap_{chap_idx:02d}"
     chap_dir.mkdir(parents=True, exist_ok=True)
-    card_dur = 4.5
-    tail_dur = 2.0
+    card_dur = 4.6
 
-    log(f"Chapter {chap_idx}: synthesizing voice & yellow subtitles...")
-    voice_wav, ass_path, voice_dur = build_chapter_audio_and_subs(script_text, chap_dir, card_dur)
-    total_dur = card_dur + voice_dur + tail_dur
+    log(f"Chapter {chap_idx}: voice + yellow subtitles...")
+    audio_m4a, ass_path, total_dur = build_chapter_audio_and_subs(paragraphs, chap_dir, card_dur, chap_idx)
 
-    card_img = chap_dir / "card.jpg"
-    card_mp4 = chap_dir / "scene_000.mp4"
-    make_chapter_card(chap_idx, chap_title, era, card_img)
-    run_cmd([
-        "ffmpeg", "-y", "-loop", "1", "-framerate", "24", "-i", str(card_img),
-        "-t", f"{card_dur:.3f}",
-        "-vf", f"fade=t=in:st=0:d=0.9,fade=t=out:st={card_dur - 0.9:.3f}:d=0.9,fps=24,format=yuv420p",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "19",
-        "-video_track_timescale", "24000",
-        "-an", str(card_mp4)
-    ])
+    card_jpg = chap_dir / "card.jpg"
+    make_chapter_card(chap_idx, title, era, card_jpg)
+    card_bgr = cv2.imread(str(card_jpg))
 
-    body_dur = voice_dur + tail_dur
-    n_scenes = max(2, int(round(body_dur / 18.0)))
-    scene_dur = body_dur / n_scenes
-    motions = ["pan_right", "zoom_in", "pan_left", "zoom_out", "pan_down"]
+    total_frames = int(round(total_dur * FPS))
+    card_frames = min(int(round(card_dur * FPS)), total_frames - FPS)
+    body_frames = total_frames - card_frames
+    n_scenes = max(2, int(round((body_frames / FPS) / 18.0)))
+    motions = ["zoom_in", "pan_up", "zoom_out", "pan_down", "pan_right", "pan_left"]
+    xf = min(30, max(10, body_frames // (n_scenes * 3)))
 
-    scene_files = [card_mp4.name]
-    for s in range(n_scenes):
-        img_p = image_cycle[(cycle_offset + s) % len(image_cycle)]
-        mot = motions[(cycle_offset + s) % len(motions)]
-        s_mp4 = chap_dir / f"scene_{s + 1:03d}.mp4"
-        render_motion_clip(img_p, scene_dur, mot, s_mp4)
-        scene_files.append(s_mp4.name)
-
-    concat_vid = chap_dir / "vid_concat.txt"
-    with open(concat_vid, "w", encoding="utf-8") as f:
-        for name in scene_files:
-            f.write(f"file '{name}'\n")
-
-    silent_chap = chap_dir / "silent.mp4"
-    run_cmd([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", str(concat_vid.name), "-c", "copy", str(silent_chap.name)
-    ], cwd=chap_dir)
+    bounds = [int(round(s * body_frames / n_scenes)) for s in range(n_scenes + 1)]
+    vis_start = [0 if s == 0 else max(0, bounds[s] - xf) for s in range(n_scenes)]
+    vis_end = [bounds[s + 1] for s in range(n_scenes)]
 
     final_chap = work_dir / f"chapter_{chap_idx:02d}_final.mp4"
-    delay_ms = int(card_dur * 1000)
+    ff_log = chap_dir / "ffmpeg_render.log"
 
-    filter_complex = (
-        f"[0:v]noise=alls=4:allf=t,subtitles={ass_path.name}[vout];"
-        f"[1:a]adelay={delay_ms}|{delay_ms},apad=whole_dur={total_dur:.3f}[voice];"
-        f"anoisesrc=c=brown:r=48000:d={total_dur:.3f},"
-        f"lowpass=f=300,highpass=f=45,tremolo=f=0.14:d=0.45,volume=0.14[wind];"
-        f"[voice][wind]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,"
-        f"afade=t=in:st=0:d=1.2,afade=t=out:st={total_dur - 1.5:.3f}:d=1.5[aout]"
-    )
+    log(f"Chapter {chap_idx}: streaming {total_frames} smooth 30fps frames ({n_scenes} scenes)...")
+    with open(ff_log, "wb") as lf:
+        proc = subprocess.Popen([
+            "ffmpeg", "-y",
+            "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", str(FPS), "-i", "pipe:0",
+            "-i", audio_m4a.name,
+            "-vf", f"subtitles={ass_path.name}",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
+            "-pix_fmt", "yuv420p", "-r", str(FPS), "-video_track_timescale", "30000",
+            "-c:a", "copy", "-shortest",
+            str(final_chap.resolve())
+        ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=lf, cwd=chap_dir)
 
-    run_cmd([
-        "ffmpeg", "-y",
-        "-i", str(silent_chap.name),
-        "-i", str(voice_wav.name),
-        "-filter_complex", filter_complex,
-        "-map", "[vout]", "-map", "[aout]",
-        "-t", f"{total_dur:.3f}",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-        "-pix_fmt", "yuv420p", "-r", "24", "-video_track_timescale", "24000",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-        str(final_chap.resolve())
-    ], cwd=chap_dir)
+        try:
+            # 1. Заставка главы: плавный наезд (zoom 1.00 -> 1.15) под "ууууухххх"
+            fi_c, fo_c = int(0.8 * FPS), int(0.75 * FPS)
+            for f in range(card_frames):
+                u = f / float(max(1, card_frames - 1))
+                frame = warp_frame(card_bgr, 1.00 + 0.15 * u, 0.0, 0.0)
+                if f < fi_c:
+                    frame = cv2.convertScaleAbs(frame, alpha=f / float(fi_c))
+                elif f > card_frames - fo_c:
+                    frame = cv2.convertScaleAbs(frame, alpha=max(0.0, (card_frames - f) / float(fo_c)))
+                proc.stdin.write(frame.tobytes())
+
+            del card_bgr
+            # 2. Основной видеоряд с плавными кроссфейдами
+            s = 0
+            cur_img = cv2.imread(str(img_cycle[(offset + s) % len(img_cycle)]))
+            nxt_img = cv2.imread(str(img_cycle[(offset + s + 1) % len(img_cycle)])) if n_scenes > 1 else None
+            fi_b, fo_b = int(0.7 * FPS), int(1.1 * FPS)
+
+            for f in range(body_frames):
+                while s < n_scenes - 1 and f >= bounds[s + 1]:
+                    s += 1
+                    cur_img = nxt_img
+                    nxt_img = cv2.imread(str(img_cycle[(offset + s + 1) % len(img_cycle)])) if s < n_scenes - 1 else None
+
+                u_c = (f - vis_start[s]) / float(max(1, vis_end[s] - vis_start[s]))
+                fr = warp_frame(cur_img, *motion_at(motions[(offset + s) % len(motions)], u_c))
+
+                if s < n_scenes - 1 and f >= bounds[s + 1] - xf and nxt_img is not None:
+                    a = (f - (bounds[s + 1] - xf)) / float(xf)
+                    u_n = (f - vis_start[s + 1]) / float(max(1, vis_end[s + 1] - vis_start[s + 1]))
+                    fr_n = warp_frame(nxt_img, *motion_at(motions[(offset + s + 1) % len(motions)], u_n))
+                    fr = cv2.addWeighted(fr, 1.0 - a, fr_n, a, 0.0)
+
+                if f < fi_b:
+                    fr = cv2.convertScaleAbs(fr, alpha=f / float(fi_b))
+                elif f > body_frames - fo_b:
+                    fr = cv2.convertScaleAbs(fr, alpha=max(0.0, (body_frames - f) / float(fo_b)))
+                proc.stdin.write(fr.tobytes())
+        finally:
+            if proc.stdin:
+                proc.stdin.close()
+        ret = proc.wait()
+
+    if ret != 0:
+        err_tail = ff_log.read_text(encoding="utf-8", errors="ignore")[-1500:]
+        raise RuntimeError(f"FFmpeg chapter {chap_idx} failed:\n{err_tail}")
 
     shutil.rmtree(chap_dir, ignore_errors=True)
-    real_dur = get_duration(final_chap)
-    log(f"Chapter {chap_idx} ready: {real_dur:.1f}s")
-    return final_chap, real_dur, cycle_offset + n_scenes
+    gc.collect()
+    dur = get_duration(final_chap)
+    log(f"Chapter {chap_idx} done: {dur:.1f}s")
+    return final_chap, dur, offset + n_scenes
 
 
 # ================= YOUTUBE ЗАГРУЗКА =================
-def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, description: str, tags: list) -> str:
+def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, desc: str, tags: list) -> str:
     creds = Credentials(
-        token=None,
-        refresh_token=YT_REFRESH_TOKEN,
+        token=None, refresh_token=YT_REFRESH_TOKEN,
         token_uri="https://oauth2.googleapis.com/token",
-        client_id=YT_CLIENT_ID,
-        client_secret=YT_CLIENT_SECRET,
+        client_id=YT_CLIENT_ID, client_secret=YT_CLIENT_SECRET,
         scopes=["https://www.googleapis.com/auth/youtube.upload"]
     )
     creds.refresh(Request())
@@ -839,22 +911,13 @@ def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, descriptio
 
     body = {
         "snippet": {
-            "title": title[:95],
-            "description": description[:4900],
-            "tags": tags[:15],
-            "categoryId": "27",
-            "defaultLanguage": "en",
-            "defaultAudioLanguage": "en"
+            "title": title[:95], "description": desc[:4900], "tags": tags[:15],
+            "categoryId": "27", "defaultLanguage": "en", "defaultAudioLanguage": "en"
         },
-        "status": {
-            "privacyStatus": PRIVACY_STATUS,
-            "selfDeclaredMadeForKids": False
-        }
+        "status": {"privacyStatus": PRIVACY_STATUS, "selfDeclaredMadeForKids": False}
     }
-
     media = MediaFileUpload(str(video_path), chunksize=10 * 1024 * 1024, resumable=True, mimetype="video/mp4")
     req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
-
     resp = None
     while resp is None:
         status, resp = req.next_chunk()
@@ -862,142 +925,107 @@ def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, descriptio
             log(f"YouTube upload: {int(status.progress() * 100)}%")
 
     vid_id = resp["id"]
-    log(f"Uploaded video ID: {vid_id}")
-
     try:
-        yt.thumbnails().set(
-            videoId=vid_id,
-            media_body=MediaFileUpload(str(thumb_path), mimetype="image/jpeg")
-        ).execute()
-        log("Thumbnail uploaded OK")
+        yt.thumbnails().set(videoId=vid_id, media_body=MediaFileUpload(str(thumb_path), mimetype="image/jpeg")).execute()
+        log("Thumbnail OK")
     except Exception as e:
-        log(f"Thumbnail upload warning: {e}")
-
+        log(f"Thumbnail warning: {e}")
     return vid_id
 
 
 # ================= ГЛАВНЫЙ ПАЙПЛАЙН =================
 def main():
-    start_ts = time.time()
-    log(f"=== THE FROZEN LOGBOOK FACTORY | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
-
+    t0 = time.time()
+    log(f"=== THE FROZEN LOGBOOK v2.1 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
     if WORK_DIR.exists():
         shutil.rmtree(WORK_DIR)
     WORK_DIR.mkdir(parents=True)
 
     topics = json.loads(TOPICS_FILE.read_text(encoding="utf-8"))
-    topic_idx = next((i for i, t in enumerate(topics) if not t.get("done")), None)
-    if topic_idx is None:
-        send_telegram("⚠️ В topics.json закончились свободные темы! Добавь новые экспедиции.")
+    t_idx = next((i for i, t in enumerate(topics) if not t.get("done")), None)
+    if t_idx is None:
+        send_telegram("⚠️ В topics.json закончились темы! Добавь новые экспедиции.")
         sys.exit(0)
-
-    topic = topics[topic_idx]
-    log(f"Topic selected: {topic['title_topic']}")
+    topic = topics[t_idx]
 
     model = pick_gemini_model()
-    blueprint = generate_blueprint(model, topic)
-    chapters = blueprint["chapters"][:CHAPTERS_COUNT]
-    log(f"Title: {blueprint['yt_title']} | Chapters: {len(chapters)}")
+    bp = generate_blueprint(model, topic)
+    chapters = bp["chapters"][:CHAPTERS_COUNT]
+    log(f"Title: {bp['yt_title']} | Cover hook: {bp['cover_headline']}")
 
-    raw_dir = WORK_DIR / "raw_img"
-    graded_dir = WORK_DIR / "graded_img"
-    graded_dir.mkdir(parents=True)
+    media = collect_media(topic, WORK_DIR / "raw_img")
+    g_dir = WORK_DIR / "graded_img"
+    g_dir.mkdir(parents=True)
 
-    media = collect_media(topic, raw_dir)
-
-    graded_archive = []
+    g_arch, g_amb = [], []
     for i, p in enumerate(media["archive"]):
-        out = graded_dir / f"arch_{i:03d}.jpg"
+        out = g_dir / f"arch_{i:03d}.jpg"
         grade_nordic(p, out, is_archive=True)
-        graded_archive.append(out)
-
-    graded_ambient = []
+        g_arch.append(out)
     for i, p in enumerate(media["ambient"]):
-        out = graded_dir / f"amb_{i:03d}.jpg"
+        out = g_dir / f"amb_{i:03d}.jpg"
         grade_nordic(p, out, is_archive=False)
-        graded_ambient.append(out)
+        g_amb.append(out)
 
-    image_cycle = []
-    ai = bi = 0
-    total_mix = max(len(graded_archive) + len(graded_ambient), 12)
-    for k in range(total_mix):
-        if k % 5 in (0, 3) and graded_archive:
-            image_cycle.append(graded_archive[ai % len(graded_archive)])
+    # Микс ~65% документальные/старинные картины + ~35% мрачные скандинавские перебивки
+    cycle, ai, bi = [], 0, 0
+    for k in range(max(len(g_arch) + len(g_amb), 15)):
+        if k % 3 != 2 and g_arch:
+            cycle.append(g_arch[ai % len(g_arch)])
             ai += 1
-        elif graded_ambient:
-            image_cycle.append(graded_ambient[bi % len(graded_ambient)])
+        elif g_amb:
+            cycle.append(g_amb[bi % len(g_amb)])
             bi += 1
         else:
-            image_cycle.append(graded_archive[ai % len(graded_archive)])
+            cycle.append(g_arch[ai % len(g_arch)])
             ai += 1
 
-    thumb_path = WORK_DIR / "thumbnail.jpg"
-    make_thumbnail(media["cover"], blueprint["cover_headline"], topic["era"], thumb_path)
-    log("Thumbnail created OK")
+    thumb = WORK_DIR / "thumbnail.jpg"
+    make_thumbnail(media["cover"], bp["cover_headline"], bp.get("cover_subtext", topic["era"]), thumb)
 
-    chapter_mp4s = []
-    timestamps = []
-    cursor_time = 0.0
-    cycle_offset = 0
+    chap_mp4s, stamps, cur_t, off = [], [], 0.0, 0
+    for i, ch in enumerate(chapters):
+        num = i + 1
+        log(f"Writing Chapter {num}: {ch['title']}...")
+        paras = generate_chapter_paragraphs(model, topic, ch, num, len(chapters))
+        mp4, dur, off = render_chapter(num, ch["title"], topic["era"], paras, cycle, off, WORK_DIR)
+        stamps.append(f"{format_ts_yt(cur_t)} — {ch['title']}")
+        cur_t += dur
+        chap_mp4s.append(mp4)
 
-    for idx, ch in enumerate(chapters):
-        num = idx + 1
-        log(f"Writing script for Chapter {num}: {ch['title']}...")
-        script_txt = generate_chapter_script(model, topic, ch, num, len(chapters))
-        ch_mp4, ch_dur, cycle_offset = render_chapter(
-            num, ch["title"], topic["era"], script_txt, image_cycle, cycle_offset, WORK_DIR
-        )
-        timestamps.append(f"{format_ts_yt(cursor_time)} — {ch['title']}")
-        cursor_time += ch_dur
-        chapter_mp4s.append(ch_mp4)
+    flist = WORK_DIR / "final_concat.txt"
+    flist.write_text("\n".join(f"file '{p.name}'" for p in chap_mp4s) + "\n", encoding="utf-8")
+    final_mp4 = WORK_DIR / "final_documentary.mp4"
+    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", flist.name, "-c", "copy", final_mp4.name], cwd=WORK_DIR)
+    total_dur = get_duration(final_mp4)
 
-    final_list = WORK_DIR / "final_concat.txt"
-    with open(final_list, "w", encoding="utf-8") as f:
-        for p in chapter_mp4s:
-            f.write(f"file '{p.name}'\n")
-
-    final_video = WORK_DIR / "final_documentary.mp4"
-    run_cmd([
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-        "-i", str(final_list.name), "-c", "copy", str(final_video.name)
-    ], cwd=WORK_DIR)
-
-    total_video_dur = get_duration(final_video)
-    log(f"Final video assembled: {format_ts_yt(total_video_dur)}")
-
-    chapters_block = "\n".join(timestamps)
-    description = (
-        f"{blueprint['yt_description_intro']}\n\n"
-        f"CHAPTERS:\n{chapters_block}\n\n"
-        f"Subscribe to The Frozen Logbook for daily polar & maritime history documentaries.\n"
-        f"#history #documentary #arctic #maritimehistory #expedition"
+    desc = (
+        f"{bp['yt_description_intro']}\n\nCHAPTERS:\n" + "\n".join(stamps) +
+        "\n\nSubscribe to The Frozen Logbook for daily polar & maritime history documentaries.\n"
+        "#history #documentary #arctic #maritimehistory #expedition"
     )
-
-    vid_id = upload_to_youtube(
-        final_video, thumb_path, blueprint["yt_title"], description, blueprint["tags"]
-    )
-    yt_url = f"https://youtu.be/{vid_id}"
+    vid_id = upload_to_youtube(final_mp4, thumb, bp["yt_title"], desc, bp["tags"])
 
     if MODE == "prod":
-        topics[topic_idx]["done"] = True
+        topics[t_idx]["done"] = True
         TOPICS_FILE.write_text(json.dumps(topics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    elapsed_min = (time.time() - start_ts) / 60.0
-    report = (
-        f"✅ The Frozen Logbook [{MODE.upper()}]\n"
-        f"🎬 {blueprint['yt_title']}\n"
-        f"⏱ Длительность: {format_ts_yt(total_video_dur)} (сборка {elapsed_min:.1f} мин)\n"
+    mins = (time.time() - t0) / 60.0
+    send_telegram(
+        f"✅ The Frozen Logbook v2.1 [{MODE.upper()}]\n"
+        f"🎬 {bp['yt_title']}\n"
+        f"🏷 Превью: {bp['cover_headline']}\n"
+        f"⏱ Длительность: {format_ts_yt(total_dur)} (сборка {mins:.1f} мин)\n"
         f"🔒 Статус: {PRIVACY_STATUS}\n"
-        f"🖼 Кадры: архив {len(graded_archive)} + атмосфера {len(graded_ambient)}\n"
-        f"🔗 {yt_url}"
+        f"🖼 Кадры: архив {len(g_arch)} + атмосфера {len(g_amb)}\n"
+        f"🔗 https://youtu.be/{vid_id}"
     )
-    send_telegram(report)
-    log("DONE!")
+    log("ALL DONE!")
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as err:
-        send_telegram(f"❌ Ошибка завода [{MODE}]: {err}")
+        send_telegram(f"❌ Ошибка завода v2.1 [{MODE}]: {err}")
         raise
