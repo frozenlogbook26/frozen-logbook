@@ -38,14 +38,14 @@ VOICE_PITCH = "-2Hz"
 
 FPS = 24
 CHAPTERS_COUNT = 2 if MODE == "test" else 10
-WORDS_PER_CHAPTER = 180 if MODE == "test" else 780
+WORDS_PER_CHAPTER = 180 if MODE == "test" else 760
 SCENE_TARGET_SEC = 16.0 if MODE == "test" else 36.0
 PRIVACY_STATUS = "unlisted" if MODE == "test" else "public"
 
 WORK_DIR = Path("work_build")
 TOPICS_FILE = Path("topics.json")
 WIKI_API = "https://commons.wikimedia.org/w/api.php"
-HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.2.1 (https://github.com/frozenlogbook26/frozen-logbook)"}
+HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.3 (https://github.com/frozenlogbook26/frozen-logbook)"}
 
 BAD_TD = [
     "map of", "locator", "chart", "diagram", "logo", "icon", "coat of arms", "flag of",
@@ -83,13 +83,19 @@ def get_duration(path: Path) -> float:
     return float(out.strip())
 
 
-def load_font(size: int, bold=True):
-    paths = [
-        "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf" if bold
-        else "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if bold
-        else "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-    ]
+def load_font(size: int, bold=True, sans=False):
+    if sans:
+        paths = [
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        ]
+    else:
+        paths = [
+            "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf" if bold
+            else "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf" if bold
+            else "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+        ]
     for p in paths:
         if os.path.exists(p):
             return ImageFont.truetype(p, size)
@@ -136,18 +142,7 @@ def pick_gemini_models() -> list:
             low = name.lower()
             if "flash" in low and not any(x in low for x in bad_tags):
                 is_prev = ("preview" in low or "exp" in low)
-                if "2.5-flash-lite" in low:
-                    sc = 86
-                elif "2.5-flash" in low:
-                    sc = 95
-                elif "2.0-flash-lite" in low:
-                    sc = 74
-                elif "2.0-flash" in low:
-                    sc = 82
-                elif "3" in low:
-                    sc = 78
-                else:
-                    sc = 50
+                sc = 95 if "2.5-flash" in low and "lite" not in low else 86 if "2.5-flash-lite" in low else 82 if "2.0-flash" in low and "lite" not in low else 78 if "3" in low else 74 if "2.0-flash-lite" in low else 50
                 if is_prev:
                     sc -= 25
                 cands.append((sc, name))
@@ -204,19 +199,20 @@ def extract_json_block(text: str) -> dict:
 
 
 def generate_blueprint(models: list, topic: dict) -> dict:
-    prompt = f"""You are a master documentary producer for "The Frozen Logbook" (gripping, accurate, high-CTR polar & maritime history documentaries).
+    prompt = f"""You are a top YouTube documentary strategist (like Vox, Timeline, Absolute History, Polar Outpost) for "The Frozen Logbook".
 Topic: {topic['title_topic']}
 Era: {topic['era']}
 Chapters: {CHAPTERS_COUNT}
 
 Return STRICT VALID JSON ONLY:
 {{
-  "yt_title": "High-curiosity documentary title under 85 chars mentioning the famous expedition/ship name",
-  "cover_headline": "2 to 3 ULTRA-MYSTERIOUS HIGH-CTR UPPERCASE WORDS creating an irresistible curiosity gap. NEVER write boring generic phrases like 'TRAPPED IN ICE'. Use hooks like 'NOBODY RETURNED', 'FROZEN ALIVE', 'THE FATAL MISTAKE', 'LOST AT THE POLE', 'WHAT KILLED THEM?'.",
-  "cover_subtext": "Short haunting badge under 22 chars with year + hook (e.g. '{topic['era']} • TRUE STORY')",
+  "yt_title": "High-CTR documentary title under 82 chars mentioning the famous expedition/ship name and human stakes",
+  "cover_line1": "1 to 2 SHORT PUNCHY UPPERCASE WORDS (max 11 chars) for the top line of thumbnail (e.g. '11 MILES', '-60°F', '129 MEN', 'NOBODY', 'ZERO')",
+  "cover_line2": "1 to 2 SHORT PUNCHY UPPERCASE WORDS (max 12 chars) for the glowing yellow second line creating a huge curiosity gap (e.g. 'FROM SAFETY', 'NO ESCAPE', 'VANISHED', 'SURVIVED', 'TOO LATE'). NEVER repeat words from yt_title!",
+  "cover_badge": "Crisp documentary tag under 18 chars (e.g. '{topic['era']} • TRUE STORY' or '{topic['era']} • ANTARCTICA')",
   "yt_description_intro": "2 gripping, informative paragraphs summarizing the expedition, its crew, and why it became legendary.",
   "tags": ["12 lowercase YouTube tags"],
-  "extra_wiki_queries": ["5 very specific Wikimedia Commons search queries for real historical photos of the crew, ship, camp, and leaders of THIS exact expedition"],
+  "extra_wiki_queries": ["5 specific Wikimedia Commons search queries for real historical photos of the crew, ship, camp, and leaders of THIS exact expedition"],
   "chapters": [
     {{"number": 1, "title": "Short evocative title (3-5 words)", "focus": "2 sentences covering real crew members, ship/camp life, exact dates, decisions, and emotional turning points."}}
   ]
@@ -325,10 +321,10 @@ def score_wiki_item(page: dict, kind: str, topic_kw: list) -> tuple:
         if "sketch" in td or "pencil" in td:
             sc -= 20
     elif kind == "painting":
-        if any(k in td for k in ("painting", "oil", "canvas", "illustration", "lithograph", "engraving")):
-            sc += 35
-        if any(k in td for k in ("ship", "sea", "ice", "storm", "arctic", "antarctic", "expedition", "ocean")):
-            sc += 20
+        if any(k in td for k in ("painting", "oil", "canvas", "watercolor", "illustration", "lithograph", "engraving", "aivazovsky", "bradford", "friedrich")):
+            sc += 38
+        if any(k in td for k in ("ship", "sea", "ice", "storm", "arctic", "antarctic", "expedition", "ocean", "iceberg")):
+            sc += 22
     else:
         if w < 1100:
             return False, -999, ""
@@ -347,10 +343,7 @@ def image_dhash(img: Image.Image) -> int:
 
 
 def is_duplicate_hash(h: int, seen_hashes: list, threshold=7) -> bool:
-    for old in seen_hashes:
-        if (h ^ old).bit_count() <= threshold:
-            return True
-    return False
+    return any((h ^ old).bit_count() <= threshold for old in seen_hashes)
 
 
 def download_unique_image(url: str, dest: Path, seen_hashes: list) -> bool:
@@ -378,7 +371,7 @@ def cover_drama_score(path: Path) -> float:
     mean_l, std_l = float(np.mean(luma)), float(np.std(luma))
     dark_r = float(np.mean(luma < 0.38))
     sat = float(np.mean(np.max(arr, axis=2) - np.min(arr, axis=2)))
-    sc = std_l * 125.0 + dark_r * 45.0 + sat * 35.0
+    sc = std_l * 130.0 + dark_r * 45.0 + sat * 45.0
     if mean_l > 0.72:
         sc -= 60.0
     if mean_l < 0.08:
@@ -399,7 +392,7 @@ def collect_media(topic: dict, extra_queries: list, img_dir: Path) -> dict:
                 if ok and url and url not in used_urls and url not in seen_q:
                     seen_q.add(url)
                     cands.append((sc, url))
-            time.sleep(0.3)
+            time.sleep(0.28)
         cands.sort(reverse=True)
         saved = []
         for sc, url in cands:
@@ -418,7 +411,12 @@ def collect_media(topic: dict, extra_queries: list, img_dir: Path) -> dict:
 
     cover_q = topic.get("cover_queries") or [topic.get("cover_query", topic["title_topic"])]
     exp_q = list(topic.get("expedition_queries") or topic.get("archive_queries") or []) + list(extra_queries or [])
-    paint_q = list(topic.get("painting_queries") or [])
+    paint_q = list(topic.get("painting_queries") or []) + [
+        "William Bradford Arctic ship painting",
+        "Icebergs sailing ship oil painting",
+        "19th century polar ship ice painting",
+        "stormy sea sailing ship oil painting"
+    ]
     loc_q = list(topic.get("location_queries") or topic.get("ambient_queries") or [])
 
     if MODE == "prod":
@@ -426,10 +424,6 @@ def collect_media(topic: dict, extra_queries: list, img_dir: Path) -> dict:
             "polar expedition crew ship 1910 photograph",
             "antarctic expedition explorers sledging camp 1912",
             "arctic expedition ship pack ice 1900 photograph"
-        ]
-        paint_q += [
-            "polar expedition sailing ship ice oil painting",
-            "19th century maritime storm ship oil painting"
         ]
         loc_q += [
             "Antarctica icebergs ocean dramatic light",
@@ -452,7 +446,7 @@ def collect_media(topic: dict, extra_queries: list, img_dir: Path) -> dict:
     return {"cover": best_cover, "expedition": exp_list, "painting": paint_list, "location": loc_list}
 
 
-# ================= РАЗНООБРАЗНАЯ ПОКРАСКА ПО СТИЛЯМ + КАРТОЧКИ =================
+# ================= ПОКРАСКА + ТОПОВОЕ HIGH-CTR ПРЕВЬЮ =================
 def fit_crop(img: Image.Image, tw: int, th: int) -> Image.Image:
     sr, dr = img.width / img.height, tw / th
     nw, nh = (int(round(th * sr)), th) if sr > dr else (tw, int(round(tw / sr)))
@@ -463,13 +457,12 @@ def fit_crop(img: Image.Image, tw: int, th: int) -> Image.Image:
 def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
     img = fit_crop(Image.open(src).convert("RGB"), w, h)
     probe = np.asarray(img.resize((120, 68)), dtype=np.float32) / 255.0
-    sat_mean = float(np.mean(np.max(probe, axis=2) - np.min(probe, axis=2)))
-    is_bw = sat_mean < 0.065
+    is_bw = float(np.mean(np.max(probe, axis=2) - np.min(probe, axis=2))) < 0.065
 
     if style == "cover":
-        img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=140, threshold=3))
-        img = ImageEnhance.Contrast(img).enhance(1.24)
-        img = ImageEnhance.Color(img).enhance(0.95 if not is_bw else 0.4)
+        img = img.filter(ImageFilter.UnsharpMask(radius=2.2, percent=155, threshold=3))
+        img = ImageEnhance.Contrast(img).enhance(1.28)
+        img = ImageEnhance.Color(img).enhance(1.12 if not is_bw else 0.5)
     elif style == "expedition":
         img = img.filter(ImageFilter.UnsharpMask(radius=1.8, percent=130, threshold=3))
         img = ImageEnhance.Contrast(img).enhance(1.16)
@@ -482,20 +475,27 @@ def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
     else:
         img = img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=105, threshold=4))
         img = ImageEnhance.Contrast(img).enhance(1.14)
-        img = ImageEnhance.Color(img).enhance(0.88)
+        img = ImageEnhance.Color(img).enhance(0.90)
 
     arr = np.clip(np.asarray(img, dtype=np.float32) / 255.0, 0.0, 1.0)
-    sm = 0.42 if style == "cover" else 0.26
+    sm = 0.40 if style == "cover" else 0.26
     arr = arr * arr * (3.0 - 2.0 * arr) * sm + arr * (1.0 - sm)
 
     luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
     sh = np.clip(1.0 - luma * 1.45, 0.0, 1.0)
-    hi = np.clip((luma - 0.60) * 1.8, 0.0, 1.0)
+    hi = np.clip((luma - 0.58) * 1.8, 0.0, 1.0)
 
     if style == "cover":
-        arr[:, :, 0] += -sh * 0.06 + hi * 0.03
-        arr[:, :, 2] += sh * 0.08 - hi * 0.01
-        arr *= 0.85
+        # Ледяной сине-бирюзовый контраст в тенях + чистые яркие света (по стандарту топовых документалок)
+        if is_bw:
+            arr[:, :, 0] = luma * 0.84 + hi * 0.05
+            arr[:, :, 1] = luma * 0.96 + sh * 0.02
+            arr[:, :, 2] = luma * 1.08 + sh * 0.08
+        else:
+            arr[:, :, 0] += -sh * 0.055 + hi * 0.025
+            arr[:, :, 1] += sh * 0.015 + hi * 0.015
+            arr[:, :, 2] += sh * 0.095 + hi * 0.020
+        arr *= 0.94
     elif style == "expedition" and is_bw:
         arr[:, :, 0] = luma - sh * 0.015 + hi * 0.012
         arr[:, :, 1] = luma + hi * 0.006
@@ -513,15 +513,14 @@ def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
 
     yy, xx = np.ogrid[:h, :w]
     d2 = ((xx - w / 2.0) / (w / 2.0)) ** 2 + ((yy - h / 2.0) / (h / 2.0)) ** 2
-    vig = np.clip(1.0 - (0.45 if style == "cover" else 0.28) * d2, 0.36, 1.0).astype(np.float32)
+    vig = np.clip(1.0 - (0.32 if style == "cover" else 0.28) * d2, 0.42, 1.0).astype(np.float32)
     arr *= vig[:, :, None]
 
-    if style in ("expedition", "cover"):
-        grain = np.random.default_rng(42).normal(0.0, 0.010, (h, w, 1)).astype(np.float32)
-        arr += grain
+    if style == "expedition":
+        arr += np.random.default_rng(42).normal(0.0, 0.010, (h, w, 1)).astype(np.float32)
 
     out = (np.clip(arr, 0.0, 1.0) * 255.0).astype(np.uint8)
-    Image.fromarray(out).save(dst, "JPEG", quality=92)
+    Image.fromarray(out).save(dst, "JPEG", quality=93)
 
 
 def make_chapter_card(num: int, title: str, era: str, dst: Path):
@@ -562,52 +561,88 @@ def make_chapter_card(num: int, title: str, era: str, dst: Path):
     img.save(dst, "JPEG", quality=93)
 
 
-def make_thumbnail(cover_src: Path, headline: str, subtext: str, dst: Path):
+def make_thumbnail(cover_src: Path, line1: str, line2: str, badge_txt: str, dst: Path):
+    """
+    Превью по стандартам топовых YouTube-документалок (Timeline / Vox / Polar Outpost):
+    - Полноэкранный сочный кадр без дешёвых рамок
+    - Мягкий кино-градиент слева (справа чистая сцена + пустой угол под 1:00:00)
+    - Огромный жирный Sans-Serif (белый + яркий жёлтый) с размытой глубокой тенью
+    - Контрастная красная документальная плашка сверху слева
+    """
     w, h = 1280, 720
     tmp = dst.parent / "_cover_graded.jpg"
     grade_styled(cover_src, tmp, style="cover", w=w, h=h)
-    img = Image.open(tmp).convert("RGBA")
+    base = Image.open(tmp).convert("RGBA")
 
-    grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(grad)
-    for y in range(h):
-        ab = int(max(0.0, (y - h * 0.30) / (h * 0.70)) ** 1.3 * 225)
-        at = int(max(0.0, (h * 0.28 - y) / (h * 0.28)) * 120)
-        gd.line([(0, y), (w, y)], fill=(5, 11, 18, max(ab, at)))
-    img = Image.alpha_composite(img, grad).convert("RGB")
-    draw = ImageDraw.Draw(img)
+    # 1. Плавный градиент слева (под текст) и лёгкий снизу, правая часть остаётся яркой и чёткой
+    xx = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :]
+    yy = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+    left_mask = np.clip((0.66 - xx) / 0.66, 0.0, 1.0) ** 1.45 * 225.0
+    bot_mask = np.clip((yy - 0.55) / 0.45, 0.0, 1.0) ** 1.6 * 135.0
+    alpha_arr = np.clip(np.maximum(left_mask, bot_mask), 0, 230).astype(np.uint8)
+    grad_rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    grad_rgba[:, :, 0] = 6
+    grad_rgba[:, :, 1] = 13
+    grad_rgba[:, :, 2] = 22
+    grad_rgba[:, :, 3] = alpha_arr
+    img = Image.alpha_composite(base, Image.fromarray(grad_rgba, "RGBA"))
 
-    gold, ivory = (244, 206, 98), (242, 244, 246)
-    draw.rectangle([(28, 28), (w - 28, h - 28)], outline=(185, 158, 86), width=2)
+    # 2. Красная документальная плашка сверху слева
+    badge = badge_txt.upper().strip()[:22]
+    f_badge = load_font(30, bold=True, sans=True)
+    tmp_draw = ImageDraw.Draw(img)
+    bb = tmp_draw.textbbox((0, 0), badge, font=f_badge)
+    bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+    bx, by = 64, 62
+    badge_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(badge_layer)
+    bd.rounded_rectangle([(bx, by), (bx + bw + 36, by + bh + 22)], radius=6, fill=(198, 34, 34, 240))
+    bd.text((bx + 18, by + 8), badge, font=f_badge, fill=(255, 255, 255, 255))
+    img = Image.alpha_composite(img, badge_layer)
 
-    badge = subtext.upper().strip()[:26]
-    fb = load_font(34, True)
-    bb = draw.textbbox((0, 0), badge, font=fb)
-    bx, by, bw = 66, 62, bb[2] - bb[0]
-    draw.rectangle([(bx, by), (bx + bw + 34, by + 56)], fill=(10, 18, 28), outline=gold, width=2)
-    draw.text((bx + 17, by + 9), badge, font=fb, fill=gold)
+    # 3. Огромный 2-строчный заголовок Sans-Serif слева (макс. читаемость на экране телефона!)
+    l1 = line1.upper().strip()[:14]
+    l2 = line2.upper().strip()[:15]
+    lines = [x for x in (l1, l2) if x]
 
-    words = headline.upper().strip().split()
-    if len(words) >= 3:
-        mid = len(words) // 2
-        lines = [" ".join(words[:mid]), " ".join(words[mid:])]
-    elif len(words) == 2 and (len(words[0]) + len(words[1])) > 12:
-        lines = [words[0], words[1]]
-    else:
-        lines = [" ".join(words)]
+    font_size = 118 if len(lines) == 2 else 128
+    f_big = load_font(font_size, bold=True, sans=True)
+    while font_size > 74:
+        max_w = max(tmp_draw.textbbox((0, 0), ln, font=f_big)[2] for ln in lines)
+        if max_w <= 760:
+            break
+        font_size -= 6
+        f_big = load_font(font_size, bold=True, sans=True)
 
-    f_big = load_font(104 if len(lines) == 1 else 90, True)
-    if max(draw.textbbox((0, 0), ln, font=f_big)[2] for ln in lines) > 1060:
-        f_big = load_font(76, True)
+    line_step = int(font_size * 1.12)
+    y_start = int(h * 0.52 - (len(lines) * line_step) * 0.35)
+    x_text = 92
 
-    lh = 98 if len(lines) == 2 else 108
-    y0 = h - 76 - len(lines) * lh
-    for i, line in enumerate(lines):
-        y = y0 + i * lh
-        for ox, oy in [(-5, 5), (5, 5), (0, 8), (-4, -3), (4, -3), (0, 4)]:
-            draw.text((66 + ox, y + oy), line, font=f_big, fill=(4, 8, 13))
-        draw.text((66, y), line, font=f_big, fill=gold if i == 0 else ivory)
-    img.save(dst, "JPEG", quality=93)
+    # Вертикальная золотая акцент-полоса слева от заголовка
+    accent = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ad = ImageDraw.Draw(accent)
+    bar_top = y_start + 12
+    bar_bot = y_start + len(lines) * line_step - 10
+    ad.rounded_rectangle([(64, bar_top), (76, bar_bot)], radius=4, fill=(255, 206, 52, 255))
+    img = Image.alpha_composite(img, accent)
+
+    # Мягкая глубокая тень (GaussianBlur) под текстом
+    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    for i, ln in enumerate(lines):
+        sd.text((x_text + 5, y_start + i * line_step + 7), ln, font=f_big, fill=(0, 0, 0, 235), stroke_width=8, stroke_fill=(0, 0, 0, 235))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=7))
+    img = Image.alpha_composite(img, shadow)
+
+    # Чистый жирный текст с чёткой тёмной обводкой
+    text_layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    td = ImageDraw.Draw(text_layer)
+    for i, ln in enumerate(lines):
+        col = (255, 255, 255, 255) if i == 0 else (255, 208, 56, 255)
+        td.text((x_text, y_start + i * line_step), ln, font=f_big, fill=col, stroke_width=4, stroke_fill=(8, 14, 22, 255))
+    img = Image.alpha_composite(img, text_layer)
+
+    img.convert("RGB").save(dst, "JPEG", quality=94)
 
 
 # ================= АДАПТИВНАЯ МУЗЫКА + "УУУУУХХХХ" + ВЕТЕР =================
@@ -1036,7 +1071,7 @@ def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, desc: str,
 # ================= ГЛАВНЫЙ ПАЙПЛАЙН =================
 def main():
     t0 = time.time()
-    log(f"=== THE FROZEN LOGBOOK v2.2.1 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
+    log(f"=== THE FROZEN LOGBOOK v2.3 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
     if WORK_DIR.exists():
         shutil.rmtree(WORK_DIR)
     WORK_DIR.mkdir(parents=True)
@@ -1051,7 +1086,10 @@ def main():
     models = pick_gemini_models()
     bp = generate_blueprint(models, topic)
     chapters = bp["chapters"][:CHAPTERS_COUNT]
-    log(f"Title: {bp['yt_title']} | Cover hook: {bp['cover_headline']}")
+    c_l1 = bp.get("cover_line1", "FROZEN")
+    c_l2 = bp.get("cover_line2", "NO ESCAPE")
+    c_badge = bp.get("cover_badge", f"{topic['era']} • TRUE STORY")
+    log(f"Title: {bp['yt_title']} | Cover: {c_l1} / {c_l2}")
 
     media = collect_media(topic, bp.get("extra_wiki_queries", []), WORK_DIR / "raw_img")
     g_dir = WORK_DIR / "graded_img"
@@ -1102,7 +1140,7 @@ def main():
         raise RuntimeError("No images available for rendering!")
 
     thumb = WORK_DIR / "thumbnail.jpg"
-    make_thumbnail(media["cover"], bp["cover_headline"], bp.get("cover_subtext", topic["era"]), thumb)
+    make_thumbnail(media["cover"], c_l1, c_l2, c_badge, thumb)
 
     chap_mp4s, stamps, cur_t, total_scenes = [], [], 0.0, 0
     for i, ch in enumerate(chapters):
@@ -1135,9 +1173,9 @@ def main():
     repeats = max(0, total_scenes - len(cycle))
     mins = (time.time() - t0) / 60.0
     send_telegram(
-        f"✅ The Frozen Logbook v2.2.1 [{MODE.upper()}]\n"
+        f"✅ The Frozen Logbook v2.3 [{MODE.upper()}]\n"
         f"🎬 {bp['yt_title']}\n"
-        f"🏷 Превью: {bp['cover_headline']}\n"
+        f"🏷 Превью: {c_l1} / {c_l2} ({c_badge})\n"
         f"⏱ Длительность: {format_ts_yt(total_dur)} (сборка {mins:.1f} мин)\n"
         f"🔒 Статус: {PRIVACY_STATUS}\n"
         f"🖼 Уникальных кадров: {len(cycle)} (док. {len(g_exp)} + картины {len(g_paint)} + природа {len(g_loc)}), повторов: {repeats}\n"
@@ -1150,5 +1188,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as err:
-        send_telegram(f"❌ Ошибка завода v2.2.1 [{MODE}]: {err}")
+        send_telegram(f"❌ Ошибка завода v2.3 [{MODE}]: {err}")
         raise
