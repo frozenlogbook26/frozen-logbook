@@ -1,0 +1,62 @@
+name: Frozen Logbook Factory
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Режим: test (2-3 мин, unlisted) или prod (45-60 мин, public)"
+        required: true
+        default: "test"
+        type: choice
+        options:
+          - test
+          - prod
+  # Когда одобришь тест — уберём # в 2 строках ниже, и завод будет сам постить каждый день в 13:00 UTC (16:00 МСК)
+  # schedule:
+  #   - cron: "0 13 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg and Fonts
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg fonts-liberation
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install requests numpy pillow edge-tts google-auth google-auth-oauthlib google-api-python-client
+
+      - name: Run Factory
+        env:
+          MODE: ${{ github.event_name == 'schedule' && 'prod' || inputs.mode }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python factory.py
+
+      - name: Save topics.json progress (prod only)
+        if: github.event_name == 'schedule' || inputs.mode == 'prod'
+        run: |
+          git config user.name "Frozen Logbook Bot"
+          git config user.email "bot@frozenlogbook.local"
+          git add topics.json
+          git diff --cached --quiet || git commit -m "chore: mark completed topic in topics.json"
+          git push
