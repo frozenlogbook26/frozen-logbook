@@ -1,0 +1,192 @@
+[
+  {
+    "id": "franklin_1845",
+    "title_topic": "The Lost Franklin Expedition of 1845: HMS Erebus and Terror in the Arctic",
+    "era": "1845–1848",
+    "cover_query": "HMS Erebus Terror ship Arctic ice painting engraving",
+    "archive_queries": [
+      "Franklin lost expedition engraving",
+      "HMS Erebus HMS Terror ice",
+      "John Franklin portrait 19th century",
+      "King William Island expedition relics"
+    ],
+    "ambient_queries": [
+      "Arctic pack ice foggy sea",
+      "frozen Arctic ocean dusk glacier",
+      "wooden tall ship storm ocean dark",
+      "Arctic blizzard snow tundra dramatic"
+    ],
+    "done": false
+  },
+  {
+    "id": "jeannette_1879",
+    "title_topic": "The Doomed Voyage of USS Jeannette: Two Years Trapped in the Siberian Pack Ice",
+    "era": "1879–1881",
+    "cover_query": "USS Jeannette ship crushed Arctic ice",
+    "archive_queries": [
+      "USS Jeannette expedition Arctic",
+      "George Washington De Long expedition",
+      "Jeannette crew sledges ice 1881",
+      "Lena Delta expedition 19th century"
+    ],
+    "ambient_queries": [
+      "Siberian sea ice winter twilight",
+      "cracked sea ice dark ocean Arctic",
+      "frozen river delta snow storm",
+      "dark northern ocean waves winter"
+    ],
+    "done": false
+  },
+  {
+    "id": "belgica_1897",
+    "title_topic": "The Belgica Expedition: The First Men to Survive the Antarctic Polar Night",
+    "era": "1897–1899",
+    "cover_query": "RV Belgica ship frozen Antarctic ice 1898",
+    "archive_queries": [
+      "Belgian Antarctic Expedition 1897 Belgica",
+      "Adrien de Gerlache Roald Amundsen Belgica",
+      "Belgica trapped pack ice Antarctica",
+      "Frederick Cook Antarctic photograph 1898"
+    ],
+    "ambient_queries": [
+      "Antarctica polar night dark blue ice",
+      "iceberg dramatic fog southern ocean",
+      "snowstorm freezing ocean Antarctica",
+      "frozen ship mast frost winter night"
+    ],
+    "done": false
+  },
+  {
+    "id": "terranova_1910",
+    "title_topic": "Scott's Terra Nova Expedition: The Tragic Race to the South Pole",
+    "era": "1910–1913",
+    "cover_query": "Terra Nova ship iceberg Antarctica 1911",
+    "archive_queries": [
+      "Herbert Ponting Terra Nova photograph",
+      "Robert Falcon Scott South Pole 1912",
+      "Terra Nova expedition sledging Antarctica",
+      "Cape Evans hut Scott expedition"
+    ],
+    "ambient_queries": [
+      "Antarctic ice shelf wind snow",
+      "vast frozen glacier mountains Antarctica",
+      "lonely tent blizzard snow landscape",
+      "ice cave blue glacier Antarctica"
+    ],
+    "done": false
+  },
+  {
+    "id": "karluk_1913",
+    "title_topic": "The Last Voyage of the Karluk: Castaways on Wrangel Island",
+    "era": "1913–1914",
+    "cover_query": "HMCS Karluk trapped Arctic ice 1913",
+    "archive_queries": [
+      "HMCS Karluk expedition 1913",
+      "Robert Bartlett Karluk Arctic",
+      "Wrangel Island castaways 1914",
+      "Canadian Arctic Expedition ship ice"
+    ],
+    "ambient_queries": [
+      "Chukchi Sea drifting ice dark sky",
+      "rocky Arctic island fog snow",
+      "frozen coastline dark cliffs winter",
+      "heavy sea fog northern ocean"
+    ],
+    "done": false
+  },
+  {
+    "id": "fram_1893",
+    "title_topic": "Nansen's Fram Expedition: Freezing a Ship on Purpose to Reach the North Pole",
+    "era": "1893–1896",
+    "cover_query": "Fram ship frozen Arctic ice Nansen 1895",
+    "archive_queries": [
+      "Fridtjof Nansen Fram expedition photograph",
+      "Fram ship Arctic pack ice 1894",
+      "Nansen Johansen skis Arctic 1895",
+      "Franz Josef Land expedition 1896"
+    ],
+    "ambient_queries": [
+      "Norwegian Arctic fjord winter fog",
+      "aurora borealis dark Arctic ice",
+      "pressure ridges Arctic sea ice",
+      "snowy polar horizon twilight"
+    ],
+    "done": false
+  },
+  {
+    "id": "greeley_1881",
+    "title_topic": "The Lady Franklin Bay Expedition: Starvation at Cape Sabine",
+    "era": "1881–1884",
+    "cover_query": "Greely expedition Arctic camp 1882",
+    "archive_queries": [
+      "Adolphus Greely expedition Arctic",
+      "Fort Conger Ellesmere Island 1882",
+      "Lady Franklin Bay expedition photograph",
+      "Cape Sabine rescue 1884"
+    ],
+    "ambient_queries": [
+      "Ellesmere Island barren snow mountains",
+      "dark rocky Arctic shore frozen sea",
+      "winter storm polar night clouds",
+      "glacier cliff sea ice overcast"
+    ],
+    "done": false
+  },
+  {
+    "id": "andree_1897",
+    "title_topic": "Andrée's Arctic Balloon Expedition: Lost for 33 Years on White Island",
+    "era": "1897",
+    "cover_query": "Andree Arctic balloon crash ice 1897",
+    "archive_queries": [
+      "Salomon August Andree balloon expedition 1897",
+      "Ornen hydrogen balloon Svalbard",
+      "Andree expedition crashed ice photograph",
+      "Kvitoya expedition camp 1930"
+    ],
+    "ambient_queries": [
+      "Svalbard glacier fog dramatic clouds",
+      "frozen white Arctic island misty",
+      "drifting polar ice floes aerial moody",
+      "bleak Arctic tundra snow wind"
+    ],
+    "done": false
+  },
+  {
+    "id": "mawson_1911",
+    "title_topic": "Douglas Mawson's Alone on the Ice: The Greatest Survival Story of Antarctica",
+    "era": "1911–1914",
+    "cover_query": "Australasian Antarctic Expedition blizzard 1912",
+    "archive_queries": [
+      "Douglas Mawson Antarctic expedition Frank Hurley",
+      "Commonwealth Bay blizzard expedition 1912",
+      "SY Aurora Antarctic ship ice",
+      "Mawson hut Cape Denison 1912"
+    ],
+    "ambient_queries": [
+      "Antarctic crevasse deep blue ice",
+      "katabatic wind blowing snow Antarctica",
+      "endless white ice plateau storm",
+      "wooden hut buried snow storm"
+    ],
+    "done": false
+  },
+  {
+    "id": "italia_1928",
+    "title_topic": "The Crash of the Airship Italia: The Red Tent on the Drifting Arctic Ice",
+    "era": "1928",
+    "cover_query": "Airship Italia Arctic 1928 Umberto Nobile",
+    "archive_queries": [
+      "Airship Italia 1928 Arctic",
+      "Umberto Nobile red tent ice 1928",
+      "Krassin icebreaker rescue 1928",
+      "Roald Amundsen rescue 1928"
+    ],
+    "ambient_queries": [
+      "icebreaker ship breaking dark ice",
+      "Svalbard snowy peaks misty ocean",
+      "cracked polar ice pack twilight",
+      "stormy northern sea clouds"
+    ],
+    "done": false
+  }
+    ]
