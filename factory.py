@@ -36,34 +36,31 @@ VOICE_NAME = "en-US-AndrewMultilingualNeural"
 VOICE_RATE = "-7%"
 VOICE_PITCH = "-2Hz"
 
-FPS = 30
+FPS = 24
 CHAPTERS_COUNT = 2 if MODE == "test" else 10
 WORDS_PER_CHAPTER = 180 if MODE == "test" else 780
+SCENE_TARGET_SEC = 16.0 if MODE == "test" else 36.0
 PRIVACY_STATUS = "unlisted" if MODE == "test" else "public"
 
 WORK_DIR = Path("work_build")
 TOPICS_FILE = Path("topics.json")
 WIKI_API = "https://commons.wikimedia.org/w/api.php"
-HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.1 (https://github.com/frozenlogbook26/frozen-logbook)"}
+HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.2 (https://github.com/frozenlogbook26/frozen-logbook)"}
 
-BAD_TITLE_DESC = [
+BAD_TD = [
     "map of", "locator", "chart", "diagram", "logo", "icon", "coat of arms", "flag of",
     "stamp", "seal", "signature", "autograph", "plaque", "coin", "medal", "satellite",
     "nasa", "modis", "landsat", "usgs", "esa", "view from above", "orbit", "helicopter",
-    "airplane", "jet", "highway", "airport", "parking", "tourist", "cruise ship",
-    "museum interior", "exhibition", "grave", "tombstone", "memorial", "statue", "bust",
-    "newspaper", "front page", "title page", "book cover", "manuscript", "certificate"
+    "highway", "airport", "parking", "tourist", "cruise ship", "museum interior",
+    "exhibition", "tombstone", "memorial", "statue", "bust", "newspaper", "front page",
+    "title page", "book cover", "manuscript", "certificate", "blueprint", "floor plan",
+    "timetable", "ticket", "menu", "postcard text", "letter from", "diary page"
 ]
-BAD_FOR_COVER = [
-    "sketch", "pencil", "drawing", "line art", "diagram", "chart",
-    "portrait", "headshot", "face", "bust", "relic", "artifact"
+BAD_COVER = [
+    "sketch", "pencil", "line art", "diagram", "chart", "headshot", "bust",
+    "relic", "artifact", "grave", "museum", "text", "plaque", "map"
 ]
 BAD_MODERN_CAM = ["canon eos", "nikon d", "sony ilce", "sony a7", "iphone", "gopro", "drone", "dji"]
-GOOD_ARCHIVE = [
-    "18", "19", "painting", "oil on canvas", "expedition", "ship", "crew", "vessel",
-    "hms", "uss", "fram", "belgica", "karluk", "terra nova", "aurora", "andree",
-    "italia", "engraving", "lithograph", "photograph", "sledge", "camp", "hut", "iceberg"
-]
 
 
 # ================= УТИЛИТЫ =================
@@ -174,39 +171,40 @@ def extract_json_block(text: str) -> dict:
 
 
 def generate_blueprint(model: str, topic: dict) -> dict:
-    prompt = f"""You are a master documentary producer for "The Frozen Logbook" (haunting, high-CTR polar & maritime history documentaries).
+    prompt = f"""You are a master documentary producer for "The Frozen Logbook" (gripping, accurate, high-CTR polar & maritime history documentaries).
 Topic: {topic['title_topic']}
 Era: {topic['era']}
 Chapters: {CHAPTERS_COUNT}
 
 Return STRICT VALID JSON ONLY:
 {{
-  "yt_title": "High-curiosity documentary title under 85 chars",
-  "cover_headline": "2 to 3 ULTRA-MYSTERIOUS HIGH-CTR UPPERCASE WORDS creating an irresistible curiosity gap. NEVER write generic phrases like 'TRAPPED IN ICE'. Use hooks like 'NOBODY RETURNED', '129 VANISHED', 'WHAT KILLED THEM?', 'FROZEN ALIVE', 'THE SILENT SHIP'.",
-  "cover_subtext": "Short haunting badge under 22 chars with year + hook (e.g. '{topic['era']} • NO SURVIVORS')",
-  "yt_description_intro": "2 gripping paragraphs summarizing the mystery of the expedition.",
+  "yt_title": "High-curiosity documentary title under 85 chars mentioning the famous expedition/ship name",
+  "cover_headline": "2 to 3 ULTRA-MYSTERIOUS HIGH-CTR UPPERCASE WORDS creating an irresistible curiosity gap. NEVER write boring generic phrases like 'TRAPPED IN ICE'. Use hooks like 'NOBODY RETURNED', 'FROZEN ALIVE', 'THE FATAL MISTAKE', 'LOST AT THE POLE', 'WHAT KILLED THEM?'.",
+  "cover_subtext": "Short haunting badge under 22 chars with year + hook (e.g. '{topic['era']} • TRUE STORY')",
+  "yt_description_intro": "2 gripping, informative paragraphs summarizing the expedition, its crew, and why it became legendary.",
   "tags": ["12 lowercase YouTube tags"],
+  "extra_wiki_queries": ["5 very specific Wikimedia Commons search queries for real historical photos of the crew, ship, camp, and leaders of THIS exact expedition"],
   "chapters": [
-    {{"number": 1, "title": "Short evocative title (3-5 words)", "focus": "2 sentences of exact historical events, dates, and emotion."}}
+    {{"number": 1, "title": "Short evocative title (3-5 words)", "focus": "2 sentences covering real crew members, ship/camp life, exact dates, decisions, and emotional turning points."}}
   ]
 }}"""
-    return extract_json_block(call_gemini(model, prompt, 0.75, 2048))
+    return extract_json_block(call_gemini(model, prompt, 0.72, 2400))
 
 
 def generate_chapter_paragraphs(model: str, topic: dict, chapter: dict, chap_num: int, total: int) -> list:
-    prompt = f"""Write Chapter {chap_num} of {total} for a haunting English documentary on "{topic['title_topic']}" ({topic['era']}).
+    prompt = f"""Write Chapter {chap_num} of {total} for a deeply informative, cinematic English documentary on "{topic['title_topic']}" ({topic['era']}).
 Chapter: {chapter['title']} — {chapter['focus']}
 
 STRICT RULES:
 1. Target length: ~{WORDS_PER_CHAPTER} words in clean paragraphs of 2-4 sentences separated by a blank line.
-2. Start EVERY paragraph with one exact mood tag matching its emotion:
-   [MOOD: mystery] (eerie silence, fog, polar night, strange clues)
-   [MOOD: tense] (cracking ice, storm, danger, ship crushed, starvation)
-   [MOOD: sad] (death, grief, frostbite, farewell letters, tragedy)
-   [MOOD: hopeful] (departure, courage, warmth of lantern, rescue, survival)
-3. Outside that starting tag, write ONLY spoken narration prose. NO headings, NO other brackets, NO markdown, NO lists.
-4. Use vivid sensory details (creaking hull, frost, kerosene smoke, dates, temperatures, crew names, logbooks)."""
-    text = call_gemini(model, prompt, 0.78, 3200)
+2. Focus strongly on the REAL PEOPLE — the expedition crew, captain, daily life onboard and on the ice, equipment, rations, real quotes/logbooks, exact dates, temperatures, and human decisions.
+3. Start EVERY paragraph with one exact mood tag matching its emotion:
+   [MOOD: mystery] (unknown lands, fog, polar night, strange discoveries)
+   [MOOD: tense] (storms, cracking ice, danger, blizzards, starvation, survival crisis)
+   [MOOD: sad] (tragedy, loss, frostbite, farewell letters, grief)
+   [MOOD: hopeful] (departure, ambition, teamwork, warmth of camp, discovery, rescue)
+4. Outside that starting tag, write ONLY spoken narration prose. NO headings, NO other brackets, NO markdown, NO lists."""
+    text = call_gemini(model, prompt, 0.76, 3200)
     result, cur_mood = [], "mystery"
     for p in re.split(r"\n\s*\n", text):
         p = p.strip()
@@ -222,11 +220,17 @@ STRICT RULES:
         if not result and ("chapter" in p.lower() or chapter["title"].lower() in p.lower()) and len(p) < 85:
             continue
         result.append((cur_mood, p))
-    return result or [("mystery", f"In {topic['era']}, the expedition vanished beyond the frozen horizon.")]
+    return result or [("mystery", f"In {topic['era']}, the expedition set out into the frozen unknown.")]
 
 
-# ================= WIKIMEDIA ПОИСК ФОТО =================
-def search_wikimedia(query: str, limit=30) -> list:
+# ================= WIKIMEDIA ПОИСК + АНТИДУБЛЬ ПО ПИКСЕЛЯМ =================
+def extract_topic_keywords(topic: dict) -> list:
+    stop = {"the", "and", "for", "with", "into", "from", "that", "their", "lost", "last", "most", "famous", "how", "why", "who", "men", "years", "months", "hours", "story", "stories", "tragedy", "mystery", "voyage", "expedition", "race", "pole", "ice", "sea", "ship", "history"}
+    words = re.findall(r"[a-zA-Z]{4,}", topic["title_topic"].lower())
+    return list(dict.fromkeys(w for w in words if w not in stop))
+
+
+def search_wikimedia(query: str, limit=35) -> list:
     params = {
         "action": "query", "format": "json", "generator": "search",
         "gsrsearch": f"filetype:bitmap {query}", "gsrnamespace": 6, "gsrlimit": limit,
@@ -241,7 +245,7 @@ def search_wikimedia(query: str, limit=30) -> list:
         return []
 
 
-def score_wiki_item(page: dict, kind: str) -> tuple:
+def score_wiki_item(page: dict, kind: str, topic_kw: list) -> tuple:
     info_list = page.get("imageinfo", [])
     if not info_list:
         return False, -999, ""
@@ -252,43 +256,63 @@ def score_wiki_item(page: dict, kind: str) -> tuple:
     if w < 780 or h < 450:
         return False, -999, ""
     ratio = w / max(h, 1)
-    if ratio < 1.05 or ratio > 2.55:
+    if ratio < 1.05 or ratio > 2.50:
         return False, -999, ""
 
     title = page.get("title", "").lower()
-    desc = re.sub(r"<[^>]+>", " ", info.get("extmetadata", {}).get("ImageDescription", {}).get("value", "")).lower()
+    meta = info.get("extmetadata", {})
+    desc = re.sub(r"<[^>]+>", " ", meta.get("ImageDescription", {}).get("value", "")).lower()
     td = f"{title} {desc}"
-    if any(b in td for b in BAD_TITLE_DESC):
+    if any(b in td for b in BAD_TD):
         return False, -999, ""
 
     sc = (22 if 1.30 <= ratio <= 1.95 else 0) + (18 if w >= 1400 else 10 if w >= 1000 else 0)
+    kw_hits = sum(1 for kw in topic_kw if kw in td)
+    sc += min(kw_hits, 3) * 24
+
     if kind == "cover":
-        if w < 900 or ratio < 1.15 or any(b in td for b in BAD_FOR_COVER):
+        if w < 900 or ratio < 1.15 or any(b in td for b in BAD_COVER):
             return False, -999, ""
-        if any(k in td for k in ("oil", "painting", "storm", "ship", "ice", "arctic", "antarctic", "ocean", "sea", "expedition")):
-            sc += 40
-        if any(k in td for k in ("painting", "oil on canvas", "dark", "night", "fog")):
-            sc += 25
-    elif kind == "archive":
-        if any(c in td for c in BAD_MODERN_CAM) or re.search(r"\b20(1[0-9]|2[0-6])\b", title):
+        if any(k in td for k in ("ship", "ice", "antarctic", "arctic", "expedition", "titanic", "ocean", "storm", "painting", "camp")):
+            sc += 35
+    elif kind == "expedition":
+        if any(c in td for c in BAD_MODERN_CAM) and kw_hits == 0:
             return False, -999, ""
-        if any(h_w in td for h_w in GOOD_ARCHIVE):
-            sc += 28
-        if any(k in td for k in ("painting", "oil", "photograph", "ship", "crew", "expedition")):
-            sc += 20
+        if any(k in td for k in ("expedition", "crew", "ship", "captain", "hut", "camp", "sledge", "dogs", "deck", "party", "officer", "antarctic", "arctic", "18", "19")):
+            sc += 26
         if "sketch" in td or "pencil" in td:
-            sc -= 15
-    else:
+            sc -= 20
+    elif kind == "painting":
+        if any(k in td for k in ("painting", "oil", "canvas", "illustration", "lithograph", "engraving")):
+            sc += 35
+        if any(k in td for k in ("ship", "sea", "ice", "storm", "arctic", "antarctic", "expedition", "ocean")):
+            sc += 20
+    else:  # location (современные яркие и атмосферные фото реальных мест)
         if w < 1100:
             return False, -999, ""
-        if any(k in td for k in ("ice", "glacier", "arctic", "antarctic", "sea", "ocean", "storm", "wave", "fog", "mist", "fjord", "cliff", "snow", "winter", "aurora", "ship", "dark", "nordic")):
+        if any(k in td for k in ("ice", "glacier", "arctic", "antarctic", "sea", "ocean", "iceberg", "snow", "mountain", "fjord", "storm", "ship", "coast")):
             sc += 30
-        if any(k in td for k in ("painting", "dramatic", "storm", "fog", "waves", "twilight", "night")):
-            sc += 15
     return True, sc, info.get("thumburl") or info.get("url", "")
 
 
-def download_image(url: str, dest: Path) -> bool:
+def image_dhash(img: Image.Image) -> int:
+    """Перцептивный хэш 8x8 — отлавливает одинаковые и почти одинаковые фото."""
+    small = np.asarray(img.convert("L").resize((9, 8), Image.Resampling.BILINEAR), dtype=np.int16)
+    bits = (small[:, 1:] > small[:, :-1]).flatten()
+    h = 0
+    for b in bits:
+        h = (h << 1) | int(b)
+    return h
+
+
+def is_duplicate_hash(h: int, seen_hashes: list, threshold=7) -> bool:
+    for old in seen_hashes:
+        if (h ^ old).bit_count() <= threshold:
+            return True
+    return False
+
+
+def download_unique_image(url: str, dest: Path, seen_hashes: list) -> bool:
     try:
         r = requests.get(url, headers=HEADERS, timeout=25)
         r.raise_for_status()
@@ -297,7 +321,11 @@ def download_image(url: str, dest: Path) -> bool:
         img = img.convert("RGB")
         if img.width < 750 or img.height < 430:
             return False
+        dh = image_dhash(img)
+        if is_duplicate_hash(dh, seen_hashes):
+            return False
         img.save(dest, "JPEG", quality=93)
+        seen_hashes.append(dh)
         return True
     except Exception:
         return False
@@ -307,9 +335,9 @@ def cover_drama_score(path: Path) -> float:
     arr = np.asarray(Image.open(path).convert("RGB").resize((320, 180)), dtype=np.float32) / 255.0
     luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
     mean_l, std_l = float(np.mean(luma)), float(np.std(luma))
-    dark_r = float(np.mean(luma < 0.35))
+    dark_r = float(np.mean(luma < 0.38))
     sat = float(np.mean(np.max(arr, axis=2) - np.min(arr, axis=2)))
-    sc = std_l * 120.0 + dark_r * 45.0 + sat * 40.0
+    sc = std_l * 125.0 + dark_r * 45.0 + sat * 35.0
     if mean_l > 0.72:
         sc -= 60.0
     if mean_l < 0.08:
@@ -317,65 +345,74 @@ def cover_drama_score(path: Path) -> float:
     return sc
 
 
-def collect_media(topic: dict, img_dir: Path) -> dict:
+def collect_media(topic: dict, extra_queries: list, img_dir: Path) -> dict:
     img_dir.mkdir(parents=True, exist_ok=True)
-    used_urls = set()
+    used_urls, seen_hashes = set(), []
+    topic_kw = extract_topic_keywords(topic)
 
     def gather(queries: list, kind: str, target: int) -> list:
-        cands, seen = [], set()
+        cands, seen_q = [], set()
         for q in queries:
-            for p in search_wikimedia(q, 30):
-                ok, sc, url = score_wiki_item(p, kind)
-                if ok and url and url not in used_urls and url not in seen:
-                    seen.add(url)
+            for p in search_wikimedia(q, 35):
+                ok, sc, url = score_wiki_item(p, kind, topic_kw)
+                if ok and url and url not in used_urls and url not in seen_q:
+                    seen_q.add(url)
                     cands.append((sc, url))
-            time.sleep(0.35)
+            time.sleep(0.3)
         cands.sort(reverse=True)
         saved = []
         for sc, url in cands:
             if len(saved) >= target:
                 break
             out = img_dir / f"{kind}_{len(saved):03d}.jpg"
-            if download_image(url, out):
+            if download_unique_image(url, out, seen_hashes):
                 used_urls.add(url)
                 saved.append(out)
                 log(f"  [{kind}] {out.name} (sc={sc})")
         return saved
 
-    need_arch = 7 if MODE == "test" else 26
-    need_amb = 4 if MODE == "test" else 14
+    need_exp = 8 if MODE == "test" else 42
+    need_paint = 4 if MODE == "test" else 18
+    need_loc = 4 if MODE == "test" else 22
 
-    cover_pool = gather([
-        topic["cover_query"] + " painting", topic["cover_query"],
-        "arctic ship ice oil painting storm", "sailing ship storm dark sea oil painting",
-        "iceberg ship polar ocean painting"
-    ], "cover", 5)
+    cover_q = topic.get("cover_queries") or [topic.get("cover_query", topic["title_topic"])]
+    exp_q = list(topic.get("expedition_queries") or topic.get("archive_queries") or []) + list(extra_queries or [])
+    paint_q = list(topic.get("painting_queries") or [])
+    loc_q = list(topic.get("location_queries") or topic.get("ambient_queries") or [])
 
-    archive_list = gather(topic["archive_queries"] + [
-        "arctic expedition oil painting ship ice", "19th century polar expedition ship ice",
-        "antarctic expedition photograph ship crew 1910", "whaling ship arctic ice painting",
-        "sailing ship sea storm painting 19th century", "wooden ship trapped pack ice photograph"
-    ], "archive", need_arch)
+    # Докидываем тематические резервные запросы только для длинного prod-ролика
+    if MODE == "prod":
+        exp_q += [
+            "polar expedition crew ship 1910 photograph",
+            "antarctic expedition explorers sledging camp 1912",
+            "arctic expedition ship pack ice 1900 photograph"
+        ]
+        paint_q += [
+            "polar expedition sailing ship ice oil painting",
+            "19th century maritime storm ship oil painting"
+        ]
+        loc_q += [
+            "Antarctica icebergs ocean dramatic light",
+            "Arctic sea ice glacier dramatic landscape",
+            "North Atlantic stormy waves dark ocean"
+        ]
 
-    ambient_list = gather(topic["ambient_queries"] + [
-        "stormy north atlantic ocean waves dark clouds", "norway fjord dark winter fog cliffs",
-        "iceland dark ocean waves sea cliffs storm", "arctic sea ice twilight glacier mist",
-        "antarctica iceberg dramatic clouds dark sea", "wooden boat dark stormy sea winter"
-    ], "ambient", need_amb)
+    cover_pool = gather(cover_q + paint_q[:2], "cover", 5)
+    exp_list = gather(exp_q, "expedition", need_exp)
+    paint_list = gather(paint_q, "painting", need_paint)
+    loc_list = gather(loc_q, "location", need_loc)
 
     if cover_pool:
         scored = sorted([(cover_drama_score(p), p) for p in cover_pool], reverse=True)
         best_cover = scored[0][1]
         log(f"Cover picked: {best_cover.name} (drama={scored[0][0]:.1f})")
     else:
-        best_cover = (archive_list or ambient_list)[0]
+        best_cover = (exp_list or paint_list or loc_list)[0]
 
-    archive_list = archive_list or ambient_list[:4]
-    ambient_list = ambient_list or archive_list[:4]
-    return {"cover": best_cover, "archive": archive_list, "ambient": ambient_list}
+    return {"cover": best_cover, "expedition": exp_list, "painting": paint_list, "location": loc_list}
 
 
-# ================= НОРДИЧЕСКИЙ ЦВЕТОКОР + КАРТОЧКИ =================
+# ================= РАЗНООБРАЗНАЯ ПОКРАСКА ПО СТИЛЯМ + КАРТОЧКИ =================
 def fit_crop(img: Image.Image, tw: int, th: int) -> Image.Image:
     sr, dr = img.width / img.height, tw / th
     nw, nh = (int(round(th * sr)), th) if sr > dr else (tw, int(round(tw / sr)))
@@ -383,42 +420,79 @@ def fit_crop(img: Image.Image, tw: int, th: int) -> Image.Image:
     return img.crop(((nw - tw) // 2, (nh - th) // 2, (nw + tw) // 2, (nh + th) // 2))
 
 
-def grade_nordic(src: Path, dst: Path, is_archive: bool, w=2304, h=1296, drama_cover=False):
+def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
+    """
+    Сохраняет живое разнообразие кадров (без одинаковой синей заливки всего видео):
+    - expedition (ч/б): чёткое серебристо-документальное ч/б с глубоким контрастом
+    - expedition (цветное): яркое чёткое документальное фото с живыми цветами
+    - painting: насыщенная фактура масляной живописи
+    - location: кинематографичная современная природа (сочные льды, небо, море)
+    - cover: максимально драматичный контраст для высокого CTR превью
+    """
     img = fit_crop(Image.open(src).convert("RGB"), w, h)
-    if is_archive:
-        img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=135, threshold=3))
-        img = ImageEnhance.Contrast(img).enhance(1.24 if drama_cover else 1.18)
-        img = ImageEnhance.Color(img).enhance(0.88 if drama_cover else 0.82)
-    else:
-        img = img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=105, threshold=4))
-        img = ImageEnhance.Color(img).enhance(0.56)
-        img = ImageEnhance.Contrast(img).enhance(1.18)
+    probe = np.asarray(img.resize((120, 68)), dtype=np.float32) / 255.0
+    sat_mean = float(np.mean(np.max(probe, axis=2) - np.min(probe, axis=2)))
+    is_bw = sat_mean < 0.065
+
+    if style == "cover":
+        img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=140, threshold=3))
+        img = ImageEnhance.Contrast(img).enhance(1.24)
+        img = ImageEnhance.Color(img).enhance(0.95 if not is_bw else 0.4)
+    elif style == "expedition":
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.8, percent=130, threshold=3))
+        img = ImageEnhance.Contrast(img).enhance(1.16)
+        if not is_bw:
+            img = ImageEnhance.Color(img).enhance(1.06)
+    elif style == "painting":
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.6, percent=115, threshold=3))
+        img = ImageEnhance.Contrast(img).enhance(1.15)
+        img = ImageEnhance.Color(img).enhance(1.08)
+    else:  # location
+        img = img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=105, threshold=4))
+        img = ImageEnhance.Contrast(img).enhance(1.14)
+        img = ImageEnhance.Color(img).enhance(0.88)
 
     arr = np.clip(np.asarray(img, dtype=np.float32) / 255.0, 0.0, 1.0)
-    sm = 0.45 if drama_cover else 0.35
+    sm = 0.42 if style == "cover" else 0.26
     arr = arr * arr * (3.0 - 2.0 * arr) * sm + arr * (1.0 - sm)
 
     luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
     sh = np.clip(1.0 - luma * 1.45, 0.0, 1.0)
-    hi = np.clip((luma - 0.58) * 1.9, 0.0, 1.0)
+    hi = np.clip((luma - 0.60) * 1.8, 0.0, 1.0)
 
-    if is_archive:
-        arr[:, :, 0] += -sh * 0.07 + hi * 0.035
-        arr[:, :, 1] += -sh * 0.01 + hi * 0.020
-        arr[:, :, 2] += sh * 0.085 - hi * 0.015
+    if style == "cover":
+        arr[:, :, 0] += -sh * 0.06 + hi * 0.03
+        arr[:, :, 2] += sh * 0.08 - hi * 0.01
+        arr *= 0.85
+    elif style == "expedition" and is_bw:
+        # Чистое благородное ч/б архивное фото (минимальный холодный отлив в тенях)
+        arr[:, :, 0] = luma - sh * 0.015 + hi * 0.012
+        arr[:, :, 1] = luma + hi * 0.006
+        arr[:, :, 2] = luma + sh * 0.022
+        arr *= 0.93
+    elif style == "location":
+        # Свежий киношный скандинавский/полярный оттенок без грязи
+        arr[:, :, 0] += -sh * 0.045
+        arr[:, :, 1] += sh * 0.008
+        arr[:, :, 2] += sh * 0.055 + hi * 0.015
+        arr *= 0.91
     else:
-        arr[:, :, 0] += -sh * 0.085 - hi * 0.010
-        arr[:, :, 1] += sh * 0.005 + hi * 0.005
-        arr[:, :, 2] += sh * 0.095 + hi * 0.020
+        # Цветные документальные фото и картины маслом сохраняют естественное богатство палитры
+        arr[:, :, 0] += -sh * 0.02 + hi * 0.018
+        arr[:, :, 2] += sh * 0.025
+        arr *= 0.93
 
-    arr *= 0.84 if drama_cover else 0.88
     yy, xx = np.ogrid[:h, :w]
     d2 = ((xx - w / 2.0) / (w / 2.0)) ** 2 + ((yy - h / 2.0) / (h / 2.0)) ** 2
-    vig = np.clip(1.0 - (0.46 if drama_cover else 0.38) * d2, 0.34, 1.0).astype(np.float32)
+    vig = np.clip(1.0 - (0.45 if style == "cover" else 0.28) * d2, 0.36, 1.0).astype(np.float32)
     arr *= vig[:, :, None]
 
-    grain = np.random.default_rng(42).normal(0.0, 0.012, (h, w, 1)).astype(np.float32)
-    out = (np.clip(arr + grain, 0.0, 1.0) * 255.0).astype(np.uint8)
+    # Лёгкое плёночное зерно только для архива и обложки
+    if style in ("expedition", "cover"):
+        grain = np.random.default_rng(42).normal(0.0, 0.010, (h, w, 1)).astype(np.float32)
+        arr += grain
+
+    out = (np.clip(arr, 0.0, 1.0) * 255.0).astype(np.uint8)
     Image.fromarray(out).save(dst, "JPEG", quality=92)
 
 
@@ -463,7 +537,7 @@ def make_chapter_card(num: int, title: str, era: str, dst: Path):
 def make_thumbnail(cover_src: Path, headline: str, subtext: str, dst: Path):
     w, h = 1280, 720
     tmp = dst.parent / "_cover_graded.jpg"
-    grade_nordic(cover_src, tmp, is_archive=True, w=w, h=h, drama_cover=True)
+    grade_styled(cover_src, tmp, style="cover", w=w, h=h)
     img = Image.open(tmp).convert("RGBA")
 
     grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -694,7 +768,7 @@ async def synth_paragraph_tts(text: str, mp3_path: Path) -> list:
                         se.append((st, st + ch["duration"] / 1e7, ch["text"]))
             if mp3_path.exists() and mp3_path.stat().st_size > 1000:
                 break
-        except Exception as e:
+        except Exception:
             if attempt == 3:
                 raise
             await asyncio.sleep(3 * (attempt + 1))
@@ -747,7 +821,7 @@ def build_chapter_audio_and_subs(paragraphs: list, chap_dir: Path, card_dur: flo
                 cursor += pause_sec
 
     raw_voice, master_voice = chap_dir / "voice_raw.wav", chap_dir / "voice_master.wav"
-    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", raw_voice.parent.joinpath("voice_concat.txt").name, "-c", "copy", raw_voice.name], cwd=chap_dir)
+    run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "voice_concat.txt", "-c", "copy", raw_voice.name], cwd=chap_dir)
     af = "equalizer=f=120:t=q:w=1.2:g=3.5,equalizer=f=6500:t=q:w=1.5:g=-3.0,acompressor=threshold=-18dB:ratio=2.4:attack=15:release=160,loudnorm=I=-16:TP=-1.5:LRA=11"
     run_cmd(["ffmpeg", "-y", "-i", raw_voice.name, "-af", af, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", master_voice.name], cwd=chap_dir)
 
@@ -778,7 +852,7 @@ def build_chapter_audio_and_subs(paragraphs: list, chap_dir: Path, card_dur: flo
     return mixed_m4a, ass_path, total_dur
 
 
-# ================= ПЛАВНАЯ КАМЕРА 30 FPS В ОДИН ПРОХОД =================
+# ================= ПЛАВНАЯ КАМЕРА 24 FPS (OPENCV -> FFMPEG В 1 ПРОХОД) =================
 def warp_frame(img_bgr: np.ndarray, zoom: float, px: float, py: float) -> np.ndarray:
     sh, sw = img_bgr.shape[:2]
     ow, oh = 1920, 1080
@@ -818,9 +892,9 @@ def render_chapter(chap_idx: int, title: str, era: str, paragraphs: list, img_cy
     total_frames = int(round(total_dur * FPS))
     card_frames = min(int(round(card_dur * FPS)), total_frames - FPS)
     body_frames = total_frames - card_frames
-    n_scenes = max(2, int(round((body_frames / FPS) / 18.0)))
+    n_scenes = max(2, int(round((body_frames / FPS) / SCENE_TARGET_SEC)))
     motions = ["zoom_in", "pan_up", "zoom_out", "pan_down", "pan_right", "pan_left"]
-    xf = min(30, max(10, body_frames // (n_scenes * 3)))
+    xf = min(FPS, max(10, body_frames // (n_scenes * 3)))
 
     bounds = [int(round(s * body_frames / n_scenes)) for s in range(n_scenes + 1)]
     vis_start = [0 if s == 0 else max(0, bounds[s] - xf) for s in range(n_scenes)]
@@ -829,7 +903,7 @@ def render_chapter(chap_idx: int, title: str, era: str, paragraphs: list, img_cy
     final_chap = work_dir / f"chapter_{chap_idx:02d}_final.mp4"
     ff_log = chap_dir / "ffmpeg_render.log"
 
-    log(f"Chapter {chap_idx}: streaming {total_frames} smooth 30fps frames ({n_scenes} scenes)...")
+    log(f"Chapter {chap_idx}: rendering {total_frames} smooth frames ({n_scenes} scenes)...")
     with open(ff_log, "wb") as lf:
         proc = subprocess.Popen([
             "ffmpeg", "-y",
@@ -837,14 +911,13 @@ def render_chapter(chap_idx: int, title: str, era: str, paragraphs: list, img_cy
             "-i", audio_m4a.name,
             "-vf", f"subtitles={ass_path.name}",
             "-map", "0:v:0", "-map", "1:a:0",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
-            "-pix_fmt", "yuv420p", "-r", str(FPS), "-video_track_timescale", "30000",
+            "-c:v", "libx264", "-preset", "superfast", "-crf", "21",
+            "-pix_fmt", "yuv420p", "-r", str(FPS), "-video_track_timescale", "24000",
             "-c:a", "copy", "-shortest",
             str(final_chap.resolve())
         ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=lf, cwd=chap_dir)
 
         try:
-            # 1. Заставка главы: плавный наезд (zoom 1.00 -> 1.15) под "ууууухххх"
             fi_c, fo_c = int(0.8 * FPS), int(0.75 * FPS)
             for f in range(card_frames):
                 u = f / float(max(1, card_frames - 1))
@@ -856,7 +929,6 @@ def render_chapter(chap_idx: int, title: str, era: str, paragraphs: list, img_cy
                 proc.stdin.write(frame.tobytes())
 
             del card_bgr
-            # 2. Основной видеоряд с плавными кроссфейдами
             s = 0
             cur_img = cv2.imread(str(img_cycle[(offset + s) % len(img_cycle)]))
             nxt_img = cv2.imread(str(img_cycle[(offset + s + 1) % len(img_cycle)])) if n_scenes > 1 else None
@@ -936,7 +1008,7 @@ def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, desc: str,
 # ================= ГЛАВНЫЙ ПАЙПЛАЙН =================
 def main():
     t0 = time.time()
-    log(f"=== THE FROZEN LOGBOOK v2.1 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
+    log(f"=== THE FROZEN LOGBOOK v2.2 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
     if WORK_DIR.exists():
         shutil.rmtree(WORK_DIR)
     WORK_DIR.mkdir(parents=True)
@@ -953,42 +1025,66 @@ def main():
     chapters = bp["chapters"][:CHAPTERS_COUNT]
     log(f"Title: {bp['yt_title']} | Cover hook: {bp['cover_headline']}")
 
-    media = collect_media(topic, WORK_DIR / "raw_img")
+    media = collect_media(topic, bp.get("extra_wiki_queries", []), WORK_DIR / "raw_img")
     g_dir = WORK_DIR / "graded_img"
     g_dir.mkdir(parents=True)
 
-    g_arch, g_amb = [], []
-    for i, p in enumerate(media["archive"]):
-        out = g_dir / f"arch_{i:03d}.jpg"
-        grade_nordic(p, out, is_archive=True)
-        g_arch.append(out)
-    for i, p in enumerate(media["ambient"]):
-        out = g_dir / f"amb_{i:03d}.jpg"
-        grade_nordic(p, out, is_archive=False)
-        g_amb.append(out)
+    g_exp, g_paint, g_loc = [], [], []
+    for i, p in enumerate(media["expedition"]):
+        out = g_dir / f"exp_{i:03d}.jpg"
+        grade_styled(p, out, "expedition")
+        g_exp.append(out)
+    for i, p in enumerate(media["painting"]):
+        out = g_dir / f"paint_{i:03d}.jpg"
+        grade_styled(p, out, "painting")
+        g_paint.append(out)
+    for i, p in enumerate(media["location"]):
+        out = g_dir / f"loc_{i:03d}.jpg"
+        grade_styled(p, out, "location")
+        g_loc.append(out)
 
-    # Микс ~65% документальные/старинные картины + ~35% мрачные скандинавские перебивки
-    cycle, ai, bi = [], 0, 0
-    for k in range(max(len(g_arch) + len(g_amb), 15)):
-        if k % 3 != 2 and g_arch:
-            cycle.append(g_arch[ai % len(g_arch)])
-            ai += 1
-        elif g_amb:
-            cycle.append(g_amb[bi % len(g_amb)])
-            bi += 1
+    # Чередуем строго без повторов внутри одного круга: док.фото -> природа -> док.фото -> картина
+    cycle = []
+    pools = [g_exp[:], g_loc[:], g_exp[:], g_paint[:]]
+    used_set = set()
+    e_i = p_i = l_i = 0
+    order = ["e", "l", "e", "p"]
+    step = 0
+    while e_i < len(g_exp) or p_i < len(g_paint) or l_i < len(g_loc):
+        slot = order[step % 4]
+        step += 1
+        if slot == "e" and e_i < len(g_exp):
+            cycle.append(g_exp[e_i])
+            e_i += 1
+        elif slot == "l" and l_i < len(g_loc):
+            cycle.append(g_loc[l_i])
+            l_i += 1
+        elif slot == "p" and p_i < len(g_paint):
+            cycle.append(g_paint[p_i])
+            p_i += 1
         else:
-            cycle.append(g_arch[ai % len(g_arch)])
-            ai += 1
+            if e_i < len(g_exp):
+                cycle.append(g_exp[e_i])
+                e_i += 1
+            elif l_i < len(g_loc):
+                cycle.append(g_loc[l_i])
+                l_i += 1
+            elif p_i < len(g_paint):
+                cycle.append(g_paint[p_i])
+                p_i += 1
+
+    if not cycle:
+        raise RuntimeError("No images available for rendering!")
 
     thumb = WORK_DIR / "thumbnail.jpg"
     make_thumbnail(media["cover"], bp["cover_headline"], bp.get("cover_subtext", topic["era"]), thumb)
 
-    chap_mp4s, stamps, cur_t, off = [], [], 0.0, 0
+    chap_mp4s, stamps, cur_t, total_scenes = [], [], 0.0, 0
     for i, ch in enumerate(chapters):
         num = i + 1
         log(f"Writing Chapter {num}: {ch['title']}...")
         paras = generate_chapter_paragraphs(model, topic, ch, num, len(chapters))
-        mp4, dur, off = render_chapter(num, ch["title"], topic["era"], paras, cycle, off, WORK_DIR)
+        mp4, dur, total_scenes = render_chapter(num, ch["title"], topic["era"], paras, cycle, total_scenes, WORK_DIR)
         stamps.append(f"{format_ts_yt(cur_t)} — {ch['title']}")
         cur_t += dur
         chap_mp4s.append(mp4)
@@ -1002,7 +1098,7 @@ def main():
     desc = (
         f"{bp['yt_description_intro']}\n\nCHAPTERS:\n" + "\n".join(stamps) +
         "\n\nSubscribe to The Frozen Logbook for daily polar & maritime history documentaries.\n"
-        "#history #documentary #arctic #maritimehistory #expedition"
+        "#history #documentary #antarctica #arctic #maritimehistory #expedition"
     )
     vid_id = upload_to_youtube(final_mp4, thumb, bp["yt_title"], desc, bp["tags"])
 
@@ -1010,14 +1106,15 @@ def main():
         topics[t_idx]["done"] = True
         TOPICS_FILE.write_text(json.dumps(topics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    repeats = max(0, total_scenes - len(cycle))
     mins = (time.time() - t0) / 60.0
     send_telegram(
-        f"✅ The Frozen Logbook v2.1 [{MODE.upper()}]\n"
+        f"✅ The Frozen Logbook v2.2 [{MODE.upper()}]\n"
         f"🎬 {bp['yt_title']}\n"
         f"🏷 Превью: {bp['cover_headline']}\n"
         f"⏱ Длительность: {format_ts_yt(total_dur)} (сборка {mins:.1f} мин)\n"
         f"🔒 Статус: {PRIVACY_STATUS}\n"
-        f"🖼 Кадры: архив {len(g_arch)} + атмосфера {len(g_amb)}\n"
+        f"🖼 Уникальных кадров: {len(cycle)} (док. {len(g_exp)} + картины {len(g_paint)} + природа {len(g_loc)}), повторов: {repeats}\n"
         f"🔗 https://youtu.be/{vid_id}"
     )
     log("ALL DONE!")
@@ -1027,5 +1124,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as err:
-        send_telegram(f"❌ Ошибка завода v2.1 [{MODE}]: {err}")
+        send_telegram(f"❌ Ошибка завода v2.2 [{MODE}]: {err}")
         raise
