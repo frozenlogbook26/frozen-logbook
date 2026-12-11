@@ -45,7 +45,7 @@ PRIVACY_STATUS = "unlisted" if MODE == "test" else "public"
 WORK_DIR = Path("work_build")
 TOPICS_FILE = Path("topics.json")
 WIKI_API = "https://commons.wikimedia.org/w/api.php"
-HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.2 (https://github.com/frozenlogbook26/frozen-logbook)"}
+HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.2.1 (https://github.com/frozenlogbook26/frozen-logbook)"}
 
 BAD_TD = [
     "map of", "locator", "chart", "diagram", "logo", "icon", "coat of arms", "flag of",
@@ -122,46 +122,79 @@ def send_telegram(text: str):
         log(f"Telegram warning: {e}")
 
 
-# ================= GEMINI API =================
-def pick_gemini_model() -> str:
-    r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}", timeout=30)
-    r.raise_for_status()
+# ================= GEMINI API С АВТОПЕРЕКЛЮЧЕНИЕМ МОДЕЛЕЙ =================
+def pick_gemini_models() -> list:
+    bad_tags = ("tts", "image", "audio", "live", "native", "robotics", "computer", "custom")
     cands = []
-    for m in r.json().get("models", []):
-        name = m.get("name", "").replace("models/", "")
-        if "generateContent" not in m.get("supportedGenerationMethods", []):
-            continue
-        low = name.lower()
-        if "flash" in low and not any(x in low for x in ("tts", "image", "audio")):
-            sc = (60 if "3" in low else 50 if "2.5-flash" in low else 40 if "2.0-flash" in low else 10)
-            sc -= (10 if "lite" in low else 0) + (5 if ("preview" in low or "exp" in low) else 0)
-            cands.append((sc, name))
-    chosen = sorted(cands, reverse=True)[0][1] if cands else "gemini-2.5-flash"
-    log(f"Gemini model: {chosen}")
-    return chosen
+    try:
+        r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}", timeout=30)
+        r.raise_for_status()
+        for m in r.json().get("models", []):
+            name = m.get("name", "").replace("models/", "")
+            if "generateContent" not in m.get("supportedGenerationMethods", []):
+                continue
+            low = name.lower()
+            if "flash" in low and not any(x in low for x in bad_tags):
+                is_prev = ("preview" in low or "exp" in low)
+                if "2.5-flash-lite" in low:
+                    sc = 86
+                elif "2.5-flash" in low:
+                    sc = 95
+                elif "2.0-flash-lite" in low:
+                    sc = 74
+                elif "2.0-flash" in low:
+                    sc = 82
+                elif "3" in low:
+                    sc = 78
+                else:
+                    sc = 50
+                if is_prev:
+                    sc -= 25
+                cands.append((sc, name))
+    except Exception as e:
+        log(f"Model list warning: {e}")
+
+    models = [name for _, name in sorted(cands, reverse=True)]
+    for fb in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
+        if fb not in models:
+            models.append(fb)
+    pool = models[:6]
+    log(f"Gemini model pool: {pool}")
+    return pool
 
 
-def call_gemini(model: str, prompt: str, temperature=0.75, max_tokens=4096) -> str:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+def call_gemini(models: list, prompt: str, temperature=0.75, max_tokens=4096) -> str:
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens}
     }
-    for attempt in range(5):
-        try:
-            r = requests.post(url, json=payload, timeout=120)
-            if r.status_code in (429, 500, 502, 503, 504):
-                time.sleep(8 * (attempt + 1))
-                continue
-            r.raise_for_status()
-            parts = r.json()["candidates"][0]["content"]["parts"]
-            return "".join(p.get("text", "") for p in parts).strip()
-        except Exception as e:
-            if attempt == 4:
-                raise
-            log(f"Gemini retry {attempt + 1}: {e}")
-            time.sleep(6 * (attempt + 1))
-    raise RuntimeError("Gemini failed")
+    last_err = "unknown"
+    for round_idx in range(2):
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+            try:
+                r = requests.post(url, json=payload, timeout=120)
+                if r.status_code in (429, 500, 502, 503, 504):
+                    last_err = f"{model} HTTP {r.status_code}: {r.text[:140]}"
+                    log(f"Gemini busy -> switch ({last_err})")
+                    time.sleep(6 if r.status_code != 429 else 9)
+                    continue
+                if r.status_code in (400, 404):
+                    last_err = f"{model} HTTP {r.status_code}: {r.text[:140]}"
+                    log(f"Gemini skip ({last_err})")
+                    continue
+                r.raise_for_status()
+                parts = r.json()["candidates"][0]["content"]["parts"]
+                txt = "".join(p.get("text", "") for p in parts).strip()
+                if txt:
+                    return txt
+                last_err = f"{model} empty output"
+            except Exception as e:
+                last_err = f"{model}: {e}"
+                log(f"Gemini error ({last_err})")
+                time.sleep(5)
+        time.sleep(15 * (round_idx + 1))
+    raise RuntimeError(f"Gemini failed ({last_err})")
 
 
 def extract_json_block(text: str) -> dict:
@@ -170,7 +203,7 @@ def extract_json_block(text: str) -> dict:
     return json.loads(m.group(0) if m else cleaned)
 
 
-def generate_blueprint(model: str, topic: dict) -> dict:
+def generate_blueprint(models: list, topic: dict) -> dict:
     prompt = f"""You are a master documentary producer for "The Frozen Logbook" (gripping, accurate, high-CTR polar & maritime history documentaries).
 Topic: {topic['title_topic']}
 Era: {topic['era']}
@@ -188,10 +221,19 @@ Return STRICT VALID JSON ONLY:
     {{"number": 1, "title": "Short evocative title (3-5 words)", "focus": "2 sentences covering real crew members, ship/camp life, exact dates, decisions, and emotional turning points."}}
   ]
 }}"""
-    return extract_json_block(call_gemini(model, prompt, 0.72, 2400))
+    for attempt in range(2):
+        raw = call_gemini(models, prompt, 0.72, 2400)
+        try:
+            return extract_json_block(raw)
+        except Exception as e:
+            if attempt == 1:
+                raise
+            log(f"Blueprint JSON parse retry: {e}")
+            time.sleep(3)
+    raise RuntimeError("Blueprint generation failed")
 
 
-def generate_chapter_paragraphs(model: str, topic: dict, chapter: dict, chap_num: int, total: int) -> list:
+def generate_chapter_paragraphs(models: list, topic: dict, chapter: dict, chap_num: int, total: int) -> list:
     prompt = f"""Write Chapter {chap_num} of {total} for a deeply informative, cinematic English documentary on "{topic['title_topic']}" ({topic['era']}).
 Chapter: {chapter['title']} — {chapter['focus']}
 
@@ -204,7 +246,7 @@ STRICT RULES:
    [MOOD: sad] (tragedy, loss, frostbite, farewell letters, grief)
    [MOOD: hopeful] (departure, ambition, teamwork, warmth of camp, discovery, rescue)
 4. Outside that starting tag, write ONLY spoken narration prose. NO headings, NO other brackets, NO markdown, NO lists."""
-    text = call_gemini(model, prompt, 0.76, 3200)
+    text = call_gemini(models, prompt, 0.76, 3200)
     result, cur_mood = [], "mystery"
     for p in re.split(r"\n\s*\n", text):
         p = p.strip()
@@ -287,7 +329,7 @@ def score_wiki_item(page: dict, kind: str, topic_kw: list) -> tuple:
             sc += 35
         if any(k in td for k in ("ship", "sea", "ice", "storm", "arctic", "antarctic", "expedition", "ocean")):
             sc += 20
-    else:  # location (современные яркие и атмосферные фото реальных мест)
+    else:
         if w < 1100:
             return False, -999, ""
         if any(k in td for k in ("ice", "glacier", "arctic", "antarctic", "sea", "ocean", "iceberg", "snow", "mountain", "fjord", "storm", "ship", "coast")):
@@ -296,7 +338,6 @@ def score_wiki_item(page: dict, kind: str, topic_kw: list) -> tuple:
 
 
 def image_dhash(img: Image.Image) -> int:
-    """Перцептивный хэш 8x8 — отлавливает одинаковые и почти одинаковые фото."""
     small = np.asarray(img.convert("L").resize((9, 8), Image.Resampling.BILINEAR), dtype=np.int16)
     bits = (small[:, 1:] > small[:, :-1]).flatten()
     h = 0
@@ -380,7 +421,6 @@ def collect_media(topic: dict, extra_queries: list, img_dir: Path) -> dict:
     paint_q = list(topic.get("painting_queries") or [])
     loc_q = list(topic.get("location_queries") or topic.get("ambient_queries") or [])
 
-    # Докидываем тематические резервные запросы только для длинного prod-ролика
     if MODE == "prod":
         exp_q += [
             "polar expedition crew ship 1910 photograph",
@@ -421,14 +461,6 @@ def fit_crop(img: Image.Image, tw: int, th: int) -> Image.Image:
 
 
 def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
-    """
-    Сохраняет живое разнообразие кадров (без одинаковой синей заливки всего видео):
-    - expedition (ч/б): чёткое серебристо-документальное ч/б с глубоким контрастом
-    - expedition (цветное): яркое чёткое документальное фото с живыми цветами
-    - painting: насыщенная фактура масляной живописи
-    - location: кинематографичная современная природа (сочные льды, небо, море)
-    - cover: максимально драматичный контраст для высокого CTR превью
-    """
     img = fit_crop(Image.open(src).convert("RGB"), w, h)
     probe = np.asarray(img.resize((120, 68)), dtype=np.float32) / 255.0
     sat_mean = float(np.mean(np.max(probe, axis=2) - np.min(probe, axis=2)))
@@ -447,7 +479,7 @@ def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
         img = img.filter(ImageFilter.UnsharpMask(radius=1.6, percent=115, threshold=3))
         img = ImageEnhance.Contrast(img).enhance(1.15)
         img = ImageEnhance.Color(img).enhance(1.08)
-    else:  # location
+    else:
         img = img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=105, threshold=4))
         img = ImageEnhance.Contrast(img).enhance(1.14)
         img = ImageEnhance.Color(img).enhance(0.88)
@@ -465,19 +497,16 @@ def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
         arr[:, :, 2] += sh * 0.08 - hi * 0.01
         arr *= 0.85
     elif style == "expedition" and is_bw:
-        # Чистое благородное ч/б архивное фото (минимальный холодный отлив в тенях)
         arr[:, :, 0] = luma - sh * 0.015 + hi * 0.012
         arr[:, :, 1] = luma + hi * 0.006
         arr[:, :, 2] = luma + sh * 0.022
         arr *= 0.93
     elif style == "location":
-        # Свежий киношный скандинавский/полярный оттенок без грязи
         arr[:, :, 0] += -sh * 0.045
         arr[:, :, 1] += sh * 0.008
         arr[:, :, 2] += sh * 0.055 + hi * 0.015
         arr *= 0.91
     else:
-        # Цветные документальные фото и картины маслом сохраняют естественное богатство палитры
         arr[:, :, 0] += -sh * 0.02 + hi * 0.018
         arr[:, :, 2] += sh * 0.025
         arr *= 0.93
@@ -487,7 +516,6 @@ def grade_styled(src: Path, dst: Path, style: str, w=2304, h=1296):
     vig = np.clip(1.0 - (0.45 if style == "cover" else 0.28) * d2, 0.36, 1.0).astype(np.float32)
     arr *= vig[:, :, None]
 
-    # Лёгкое плёночное зерно только для архива и обложки
     if style in ("expedition", "cover"):
         grain = np.random.default_rng(42).normal(0.0, 0.010, (h, w, 1)).astype(np.float32)
         arr += grain
@@ -852,7 +880,7 @@ def build_chapter_audio_and_subs(paragraphs: list, chap_dir: Path, card_dur: flo
     return mixed_m4a, ass_path, total_dur
 
 
-# ================= ПЛАВНАЯ КАМЕРА 24 FPS (OPENCV -> FFMPEG В 1 ПРОХОД) =================
+# ================= ПЛАВНАЯ КАМЕРА 24 FPS В ОДИН ПРОХОД =================
 def warp_frame(img_bgr: np.ndarray, zoom: float, px: float, py: float) -> np.ndarray:
     sh, sw = img_bgr.shape[:2]
     ow, oh = 1920, 1080
@@ -1008,7 +1036,7 @@ def upload_to_youtube(video_path: Path, thumb_path: Path, title: str, desc: str,
 # ================= ГЛАВНЫЙ ПАЙПЛАЙН =================
 def main():
     t0 = time.time()
-    log(f"=== THE FROZEN LOGBOOK v2.2 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
+    log(f"=== THE FROZEN LOGBOOK v2.2.1 | MODE={MODE} | PRIVACY={PRIVACY_STATUS} ===")
     if WORK_DIR.exists():
         shutil.rmtree(WORK_DIR)
     WORK_DIR.mkdir(parents=True)
@@ -1020,8 +1048,8 @@ def main():
         sys.exit(0)
     topic = topics[t_idx]
 
-    model = pick_gemini_model()
-    bp = generate_blueprint(model, topic)
+    models = pick_gemini_models()
+    bp = generate_blueprint(models, topic)
     chapters = bp["chapters"][:CHAPTERS_COUNT]
     log(f"Title: {bp['yt_title']} | Cover hook: {bp['cover_headline']}")
 
@@ -1043,10 +1071,7 @@ def main():
         grade_styled(p, out, "location")
         g_loc.append(out)
 
-    # Чередуем строго без повторов внутри одного круга: док.фото -> природа -> док.фото -> картина
     cycle = []
-    pools = [g_exp[:], g_loc[:], g_exp[:], g_paint[:]]
-    used_set = set()
     e_i = p_i = l_i = 0
     order = ["e", "l", "e", "p"]
     step = 0
@@ -1083,7 +1108,8 @@ def main():
     for i, ch in enumerate(chapters):
         num = i + 1
         log(f"Writing Chapter {num}: {ch['title']}...")
-        paras = generate_chapter_paragraphs(model, topic, ch, num, len(chapters))
+        time.sleep(2.5)
+        paras = generate_chapter_paragraphs(models, topic, ch, num, len(chapters))
         mp4, dur, total_scenes = render_chapter(num, ch["title"], topic["era"], paras, cycle, total_scenes, WORK_DIR)
         stamps.append(f"{format_ts_yt(cur_t)} — {ch['title']}")
         cur_t += dur
@@ -1109,7 +1135,7 @@ def main():
     repeats = max(0, total_scenes - len(cycle))
     mins = (time.time() - t0) / 60.0
     send_telegram(
-        f"✅ The Frozen Logbook v2.2 [{MODE.upper()}]\n"
+        f"✅ The Frozen Logbook v2.2.1 [{MODE.upper()}]\n"
         f"🎬 {bp['yt_title']}\n"
         f"🏷 Превью: {bp['cover_headline']}\n"
         f"⏱ Длительность: {format_ts_yt(total_dur)} (сборка {mins:.1f} мин)\n"
@@ -1124,5 +1150,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as err:
-        send_telegram(f"❌ Ошибка завода v2.2 [{MODE}]: {err}")
+        send_telegram(f"❌ Ошибка завода v2.2.1 [{MODE}]: {err}")
         raise
