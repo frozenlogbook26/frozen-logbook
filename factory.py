@@ -21,6 +21,15 @@ TG_BOT_TOKEN = os.environ["TG_BOT_TOKEN"]
 TG_CHAT_ID = os.environ["TG_CHAT_ID"]
 
 VOICE_NAME, VOICE_RATE, VOICE_PITCH = "en-US-AndrewMultilingualNeural", "-7%", "-2Hz"
+VOICE_POOL = [
+    (VOICE_NAME, VOICE_RATE, VOICE_PITCH),
+    ("en-US-AndrewMultilingualNeural", VOICE_RATE, "+0Hz"),
+    ("en-US-BrianMultilingualNeural", VOICE_RATE, VOICE_PITCH),
+    ("en-US-BrianMultilingualNeural", VOICE_RATE, "+0Hz"),
+    ("en-US-ChristopherNeural", VOICE_RATE, VOICE_PITCH),
+    ("en-US-GuyNeural", VOICE_RATE, "+0Hz"),
+    ("en-US-EricNeural", "+0%", "+0Hz"),
+]
 FPS = 24
 CHAPTERS_COUNT = 2 if MODE == "test" else 10
 WORDS_PER_CHAPTER = 180 if MODE == "test" else 760
@@ -28,7 +37,7 @@ SCENE_TARGET_SEC = 16.0 if MODE == "test" else 36.0
 PRIVACY_STATUS = "unlisted" if MODE == "test" else "public"
 WORK_DIR, TOPICS_FILE = Path("work_build"), Path("topics.json")
 WIKI_API = "https://commons.wikimedia.org/w/api.php"
-HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.4 (https://github.com/frozenlogbook26/frozen-logbook)"}
+HEADERS = {"User-Agent": "TheFrozenLogbookBot/2.5 (https://github.com/frozenlogbook26/frozen-logbook)"}
 
 BAD_TD = ["map of", "locator", "chart", "diagram", "logo", "icon", "coat of arms", "flag of", "stamp", "seal", "signature", "autograph", "plaque", "coin", "medal", "satellite", "nasa", "modis", "landsat", "usgs", "esa", "view from above", "orbit", "helicopter", "highway", "airport", "parking", "tourist", "cruise ship", "museum interior", "exhibition", "tombstone", "memorial", "statue", "bust", "newspaper", "front page", "title page", "book cover", "manuscript", "certificate", "blueprint", "floor plan", "timetable", "ticket", "menu", "postcard text", "letter from", "diary page"]
 BAD_COVER = ["sketch", "pencil", "line art", "diagram", "chart", "headshot", "bust", "relic", "artifact", "grave", "museum", "text", "plaque", "map"]
@@ -520,25 +529,46 @@ def build_soundscape(total_dur: float, card_dur: float, mood_tl: list, out_wav: 
 
 
 async def synth_tts(text: str, mp3_path: Path) -> list:
-    clean = re.sub(r"[^\x20-\x7E]", " ", text).strip() or text
-    kw = {"text": clean, "voice": VOICE_NAME, "rate": VOICE_RATE, "pitch": VOICE_PITCH}
-    if "boundary" in inspect.signature(edge_tts.Communicate.__init__).parameters:
-        kw["boundary"] = "WordBoundary"
-    we, se = [], []
-    for att in range(5):
-        try:
-            we.clear(); se.clear()
-            with open(mp3_path, "wb") as f:
-                async for ch in edge_tts.Communicate(**kw).stream():
-                    tp = ch.get("type")
-                    if tp == "audio": f.write(ch["data"])
-                    elif tp == "WordBoundary": we.append((ch["offset"] / 1e7, (ch["offset"] + ch["duration"]) / 1e7, ch["text"]))
-                    elif tp == "SentenceBoundary": se.append((ch["offset"] / 1e7, (ch["offset"] + ch["duration"]) / 1e7, ch["text"]))
-            if mp3_path.exists() and mp3_path.stat().st_size > 1000:
-                break
-        except Exception:
-            if att == 4: raise
-            await asyncio.sleep(3 * (att + 1))
+    clean = re.sub(r"[^\x20-\x7E]", " ", text)
+    clean = re.sub(r"[<>&]", " ", clean)
+    clean = re.sub(r"\s+", " ", clean).strip() or "Pause."
+    has_b = "boundary" in inspect.signature(edge_tts.Communicate.__init__).parameters
+    cur = getattr(synth_tts, "_cfg", None)
+    pool = ([cur] + [p for p in VOICE_POOL if p != cur]) if cur in VOICE_POOL else list(VOICE_POOL)
+    we, se, ok, last_err = [], [], False, None
+
+    for v_idx, (voice, rate, pitch) in enumerate(pool):
+        kw = {"text": clean, "voice": voice, "rate": rate, "pitch": pitch}
+        if has_b:
+            kw["boundary"] = "WordBoundary"
+        tries = 3 if v_idx == 0 else 2
+        for att in range(tries):
+            try:
+                delay = random.uniform(1.0, 1.8) if (v_idx == 0 and att == 0) else (5.0 * (att + 1) + random.uniform(1.0, 3.0))
+                await asyncio.sleep(delay)
+                we.clear(); se.clear()
+                with open(mp3_path, "wb") as f:
+                    async for ch in edge_tts.Communicate(**kw).stream():
+                        tp = ch.get("type")
+                        if tp == "audio": f.write(ch["data"])
+                        elif tp == "WordBoundary": we.append((ch["offset"] / 1e7, (ch["offset"] + ch["duration"]) / 1e7, ch["text"]))
+                        elif tp == "SentenceBoundary": se.append((ch["offset"] / 1e7, (ch["offset"] + ch["duration"]) / 1e7, ch["text"]))
+                if mp3_path.exists() and mp3_path.stat().st_size > 1000:
+                    if getattr(synth_tts, "_cfg", None) != (voice, rate, pitch):
+                        log(f"TTS voice active: {voice} ({rate}, {pitch})")
+                    synth_tts._cfg = (voice, rate, pitch)
+                    ok = True
+                    break
+                last_err = RuntimeError(f"Empty audio for {voice}")
+            except Exception as e:
+                last_err = e
+                log(f"TTS retry {voice} [{att + 1}/{tries}]: {e}")
+        if ok:
+            break
+
+    if not ok:
+        raise last_err or RuntimeError("All TTS voices failed")
+
     if we:
         bl, cw, cs, ce = [], [], None, 0.0
         for st, en, w in we:
@@ -700,7 +730,7 @@ def upload_youtube(vpath: Path, tpath: Path, title: str, desc: str, tags: list) 
 
 def main():
     t0 = time.time()
-    log(f"=== THE FROZEN LOGBOOK v2.4 | MODE={MODE} | EVENT={EVENT_NAME} ===")
+    log(f"=== THE FROZEN LOGBOOK v2.5 | MODE={MODE} | EVENT={EVENT_NAME} ===")
     if WORK_DIR.exists(): shutil.rmtree(WORK_DIR)
     WORK_DIR.mkdir(parents=True)
     models = pick_gemini_models()
@@ -758,7 +788,8 @@ def main():
         topics[t_idx]["done"] = True
         TOPICS_FILE.write_text(json.dumps(topics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    send_telegram(f"✅ The Frozen Logbook v2.4 [{MODE.upper()}]\n🎬 {bp['yt_title']}\n🏷 Превью: {c1} / {c2} ({cb})\n⏱ Длительность: {format_ts_yt(tdur)} (сборка {(time.time()-t0)/60:.1f} мин)\n🔒 Публикация: {pinfo}\n🖼 Кадры: {len(cycle)} (док. {len(g_exp)} + картины {len(g_pnt)} + природа {len(g_loc)}), повторов: {max(0, tsc - len(cycle))}\n🔗 https://youtu.be/{vid}")
+    used_voice = getattr(synth_tts, "_cfg", (VOICE_NAME,))[0]
+    send_telegram(f"✅ The Frozen Logbook v2.5 [{MODE.upper()}]\n🎬 {bp['yt_title']}\n🎙 Диктор: {used_voice}\n🏷 Превью: {c1} / {c2} ({cb})\n⏱ Длительность: {format_ts_yt(tdur)} (сборка {(time.time()-t0)/60:.1f} мин)\n🔒 Публикация: {pinfo}\n🖼 Кадры: {len(cycle)} (док. {len(g_exp)} + картины {len(g_pnt)} + природа {len(g_loc)}), повторов: {max(0, tsc - len(cycle))}\n🔗 https://youtu.be/{vid}")
     log("ALL DONE!")
 
 
@@ -766,5 +797,5 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as err:
-        send_telegram(f"❌ Ошибка завода v2.4 [{MODE}]: {err}")
+        send_telegram(f"❌ Ошибка завода v2.5 [{MODE}]: {err}")
         raise
